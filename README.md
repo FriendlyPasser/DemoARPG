@@ -11,7 +11,7 @@
 
 ```bash
 git lfs install
-git clone git@github.com:FriendlyPasser/DemoARPG.git
+git clone https://github.com/FriendlyPasser/DemoARPG.git
 ```
 
 然后在 Unity Hub 中选择 “Add project from disk” 打开该目录。
