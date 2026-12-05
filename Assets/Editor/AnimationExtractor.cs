@@ -1,0 +1,54 @@
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+namespace DemoARPG.EditorTools
+{
+    /// <summary>
+    /// Copies the clips the demo uses out of the Quaternius Universal Animation Library FBX files
+    /// (placed in the git-ignored Assets/_Source folder) into standalone .anim assets.
+    /// </summary>
+    public static class AnimationExtractor
+    {
+        public const string OutDir = "Assets/Art/Quaternius/Animations";
+        static readonly string[] Sources = { "Assets/_Source/UAL1.fbx", "Assets/_Source/UAL2.fbx" };
+        static readonly string[] Wanted =
+        {
+            "Sword_Idle", "Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Roll",
+            "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Sword_Light_C",
+            "Sword_Heavy_A", "Sword_Heavy_B", "Sword_Heavy_C",
+            "Sword_Regular_A_Rec", "Sword_Regular_B_Rec", "Sword_Heavy_A_Rec", "Sword_Heavy_B_Rec", "Sword_Heavy_C_Rec",
+            "Hit_Chest", "Hit_Head", "Hit_Stomach", "Hit_Knockback", "Death01", "Death02", "Zombie_Idle_Loop",
+        };
+
+        [MenuItem("DemoARPG/Extract Animation Clips")]
+        public static void Extract()
+        {
+            System.IO.Directory.CreateDirectory(OutDir);
+            foreach (var fbx in Sources)
+            {
+                var importer = AssetImporter.GetAtPath(fbx) as ModelImporter;
+                if (importer == null) { Debug.LogWarning("DemoARPG: missing " + fbx); continue; }
+                if (importer.animationType != ModelImporterAnimationType.Generic)
+                {
+                    importer.animationType = ModelImporterAnimationType.Generic;
+                    importer.SaveAndReimport();
+                }
+                foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>())
+                {
+                    string name = clip.name.Substring(clip.name.LastIndexOf('|') + 1);
+                    if (!Wanted.Contains(name)) continue;
+                    var copy = Object.Instantiate(clip);
+                    copy.name = name;
+                    var settings = AnimationUtility.GetAnimationClipSettings(copy);
+                    settings.loopTime = name.EndsWith("_Loop") || name == "Sword_Idle";
+                    AnimationUtility.SetAnimationClipSettings(copy, settings);
+                    string path = OutDir + "/" + name + ".anim";
+                    AssetDatabase.DeleteAsset(path);
+                    AssetDatabase.CreateAsset(copy, path);
+                }
+            }
+            AssetDatabase.SaveAssets();
+        }
+    }
+}

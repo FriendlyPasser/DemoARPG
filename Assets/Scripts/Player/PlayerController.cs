@@ -16,10 +16,7 @@ namespace DemoARPG
         public class Skill
         {
             public string name;
-            public string[] animStates;
-            [Range(0f, 1f)] public float hitTime = 0.4f;
-            [Range(0f, 1f)] public float cancelTime = 0.65f;
-            [Range(0f, 1f)] public float endTime = 0.9f;
+            public Swing[] swings;
             public float range = 2.4f;
             public float arc = 120f;
             public float damage = 20f;
@@ -30,6 +27,18 @@ namespace DemoARPG
             public float cooldown;
             [System.NonSerialized] public float readyAt;
             [System.NonSerialized] public int nextAnim;
+        }
+
+        /// <summary>One animation of a skill. Times are seconds of animation at attack speed 1.</summary>
+        [System.Serializable]
+        public struct Swing
+        {
+            public string state;
+            public float hitTime, cancelTime, endTime;
+            public Swing(string state, float hitTime, float cancelTime, float endTime)
+            {
+                this.state = state; this.hitTime = hitTime; this.cancelTime = cancelTime; this.endTime = endTime;
+            }
         }
 
         public struct InputFrame
@@ -45,40 +54,48 @@ namespace DemoARPG
         enum State { Locomotion, Attack, Dodge }
 
         [Header("Movement")]
-        public float moveSpeed = 6.5f;
+        public float moveSpeed = 5.2f;
         public float acceleration = 60f;
         public float deceleration = 80f;
         public float turnSpeed = 1080f;
         public float stopDistance = 0.12f;
         [Tooltip("Ground speed at which the run clip plays without foot sliding.")]
-        public float runClipSpeed = 6.5f;
-        public float bodyRadius = 0.45f;
+        public float runClipSpeed = 4f;
+        public float bodyRadius = 0.35f;
 
         [Header("Combat")]
-        public float attackSpeed = 1.3f;
+        public float attackSpeed = 1.25f;
         public float inputBufferTime = 0.25f;
         public Skill basicAttack = new Skill
         {
             name = "Attack",
-            animStates = new[] { "1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Chop" },
+            swings = new[]
+            {
+                new Swing("Sword_Regular_A", 0.25f, 0.5f, 0.95f),
+                new Swing("Sword_Regular_B", 0.26f, 0.55f, 1f),
+                new Swing("Sword_Regular_C", 0.66f, 0.95f, 1.4f),
+            },
+            range = 2.2f,
         };
         public Skill heavyAttack = new Skill
         {
             name = "Heavy Strike",
-            animStates = new[] { "1H_Melee_Attack_Stab", "1H_Melee_Attack_Stab_Alt" },
-            damage = 45f, knockback = 5f, lunge = 1.4f, range = 2.8f, arc = 70f, hitStop = 0.09f, shake = 0.25f,
+            swings = new[] { new Swing("Sword_Heavy_A", 0.39f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.39f, 0.7f, 1.1f) },
+            damage = 45f, knockback = 5f, lunge = 1.2f, range = 2.5f, arc = 70f, hitStop = 0.09f, shake = 0.25f,
         };
         public Skill spinAttack = new Skill
         {
             name = "Cyclone Slash",
-            animStates = new[] { "2H_Melee_Attack_Spin", "2H_Melee_Attack_Spin_Alt" },
-            damage = 30f, knockback = 3.5f, lunge = 0f, range = 3f, arc = 360f, hitStop = 0.07f, shake = 0.2f, cooldown = 1.5f,
+            swings = new[] { new Swing("Sword_Heavy_C", 0.52f, 0.85f, 1.2f), new Swing("Sword_Heavy_C_Alt", 0.52f, 0.85f, 1.2f) },
+            damage = 30f, knockback = 3.5f, lunge = 0f, range = 2.7f, arc = 360f, hitStop = 0.07f, shake = 0.2f, cooldown = 1.5f,
         };
 
         [Header("Dodge")]
-        public string dodgeState = "Dodge_Forward";
+        public string dodgeState = "Roll";
+        [Tooltip("Seconds of the dodge clip that are played over the dodge.")]
+        public float dodgeClipTime = 1.05f;
         public float dodgeDistance = 4.5f;
-        public float dodgeDuration = 0.38f;
+        public float dodgeDuration = 0.55f;
         public float dodgeCooldown = 0.7f;
 
         [Header("References")]
@@ -96,7 +113,6 @@ namespace DemoARPG
 
         NavMeshAgent agent;
         Camera cam;
-        readonly Dictionary<string, float> clipLengths = new Dictionary<string, float>();
         readonly Vector3[] corners = new Vector3[32];
         NavMeshPath path;
         int cornerCount, cornerIndex;
@@ -113,7 +129,8 @@ namespace DemoARPG
         float bufferedDodgeTime = -10f;
 
         Skill activeSkill;
-        float actionTime, actionDuration;
+        float actionTime;
+        Swing swing;
         bool hitDone;
         Vector3 aimDir;
         float lungeLeft;
@@ -131,8 +148,6 @@ namespace DemoARPG
             agent.radius = bodyRadius;
             path = new NavMeshPath();
             if (animator == null) animator = GetComponentInChildren<Animator>();
-            foreach (var clip in animator.runtimeAnimatorController.animationClips)
-                clipLengths[clip.name] = clip.length;
             if (weaponTrail != null) weaponTrail.emitting = false;
         }
 
@@ -384,35 +399,28 @@ namespace DemoARPG
             aimDir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
             lungeLeft = lunge ? skill.lunge : 0f;
 
-            string anim = skill.animStates[skill.nextAnim];
-            skill.nextAnim = (skill.nextAnim + 1) % skill.animStates.Length;
-            actionDuration = ClipLength(anim);
+            swing = skill.swings[skill.nextAnim];
+            skill.nextAnim = (skill.nextAnim + 1) % skill.swings.Length;
             animator.SetFloat(ActionSpeedId, attackSpeed);
-            animator.CrossFadeInFixedTime(anim, 0.07f, 0, 0f);
-        }
-
-        float ClipLength(string stateName)
-        {
-            if (stateName.EndsWith("_Alt")) stateName = stateName.Substring(0, stateName.Length - 4);
-            return clipLengths.TryGetValue(stateName, out float len) ? len : 1f;
+            animator.CrossFadeInFixedTime(swing.state, 0.07f, 0, 0f);
         }
 
         void TickAttack(float dt)
         {
             var s = activeSkill;
-            float prev = actionTime / actionDuration;
+            float prev = actionTime;
             actionTime += dt * attackSpeed;
-            float t = actionTime / actionDuration;
+            float t = actionTime;
 
             velocity = Vector3.MoveTowards(velocity, Vector3.zero, deceleration * dt);
 
-            if (t < s.hitTime)
+            if (t < swing.hitTime)
             {
                 Face(aimDir, 1440f, dt);
                 if (lungeLeft > 0f)
                 {
                     // Ease the step in over the wind-up so the body weight follows the swing.
-                    float step = Mathf.Min(lungeLeft, s.lunge * (t - prev) / Mathf.Max(0.01f, s.hitTime));
+                    float step = Mathf.Min(lungeLeft, s.lunge * (t - prev) / Mathf.Max(0.01f, swing.hitTime));
                     if (!BlockedByEnemy(aimDir, step)) agent.Move(aimDir * step);
                     lungeLeft -= step;
                 }
@@ -420,18 +428,18 @@ namespace DemoARPG
 
             if (weaponTrail != null)
             {
-                bool swing = t > s.hitTime - 0.2f && t < s.hitTime + 0.15f;
-                if (swing && !weaponTrail.emitting) weaponTrail.Clear();
-                weaponTrail.emitting = swing;
+                bool swinging = t > swing.hitTime - 0.14f && t < swing.hitTime + 0.1f;
+                if (swinging && !weaponTrail.emitting) weaponTrail.Clear();
+                weaponTrail.emitting = swinging;
             }
 
-            if (!hitDone && t >= s.hitTime)
+            if (!hitDone && t >= swing.hitTime)
             {
                 hitDone = true;
                 DealDamage(s);
             }
 
-            if (t >= s.cancelTime)
+            if (t >= swing.cancelTime)
             {
                 if (ConsumeBufferedDodge()) { EndAttack(); StartDodge(); return; }
                 if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position), next != basicAttack); return; }
@@ -444,7 +452,7 @@ namespace DemoARPG
                 if (hasPath || (target != null && target.IsAlive)) { EndAttack(); ToLocomotion(0.12f); return; }
             }
 
-            if (t >= s.endTime) { EndAttack(); ToLocomotion(0.18f); }
+            if (t >= swing.endTime) { EndAttack(); ToLocomotion(0.22f); }
         }
 
         bool BlockedByEnemy(Vector3 dir, float step)
@@ -503,7 +511,7 @@ namespace DemoARPG
             actionTime = 0f;
             hasPath = false;
             target = null;
-            animator.SetFloat(ActionSpeedId, ClipLength(dodgeState) / dodgeDuration);
+            animator.SetFloat(ActionSpeedId, dodgeClipTime / dodgeDuration);
             animator.CrossFadeInFixedTime(dodgeState, 0.05f, 0, 0f);
         }
 
@@ -520,7 +528,7 @@ namespace DemoARPG
             if (t >= 1f)
             {
                 if (!moveHeld) velocity = dodgeDir * moveSpeed * 0.5f;
-                ToLocomotion(0.12f);
+                ToLocomotion(0.15f);
             }
         }
 

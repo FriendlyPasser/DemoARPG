@@ -61,3 +61,7 @@ sysinfo.txt
 # OS
 .DS_Store
 Thumbs.db
+
+# Third-party source files used only to extract animation clips
+/[Aa]ssets/_Source/
+/[Aa]ssets/_Source.meta

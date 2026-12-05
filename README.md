@@ -29,4 +29,4 @@ git clone https://github.com/FriendlyPasser/DemoARPG.git
 | 空格 | 闪避 |
 | 滚轮 | 缩放 |
 
-角色模型与动画来自 KayKit Adventurers（CC0）。
+角色模型与动画来自 Quaternius 的 Universal Base Characters、Modular Character Outfits - Fantasy 和 Universal Animation Library（均为 CC0）。动画片段已提取到 `Assets/Art/Quaternius/Animations`；如需重新提取，把 `UAL1.fbx`、`UAL2.fbx` 放到 `Assets/_Source/` 后执行菜单 DemoARPG > Extract Animation Clips。

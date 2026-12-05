@@ -10,9 +10,10 @@ namespace DemoARPG
         public static readonly List<Damageable> All = new List<Damageable>();
 
         public float maxHealth = 120f;
-        public float radius = 0.5f;
+        public float radius = 0.4f;
         public float respawnDelay = 4f;
         public Animator animator;
+        public Color baseColor = Color.white;
         public Color flashColor = new Color(1f, 0.35f, 0.3f);
 
         public bool IsAlive { get; private set; } = true;
@@ -36,6 +37,8 @@ namespace DemoARPG
             colliders = GetComponentsInChildren<Collider>();
             block = new MaterialPropertyBlock();
             if (animator == null) animator = GetComponentInChildren<Animator>();
+            block.SetColor(ColorId, baseColor);
+            foreach (var r in renderers) r.SetPropertyBlock(block);
         }
 
         void OnEnable() { All.Add(this); }
@@ -47,7 +50,7 @@ namespace DemoARPG
             Health -= damage;
             flash = 1f;
             knockVel = dir * knockback * 3f;
-            FloatingText.Spawn(transform.position + Vector3.up * 2.4f, Mathf.RoundToInt(damage).ToString());
+            FloatingText.Spawn(transform.position + Vector3.up * 2.1f, Mathf.RoundToInt(damage).ToString());
 
             if (Health <= 0f)
             {
@@ -86,7 +89,7 @@ namespace DemoARPG
             if (flash > 0f || block.isEmpty == false)
             {
                 flash = Mathf.Max(0f, flash - Time.deltaTime * 6f);
-                block.SetColor(ColorId, Color.Lerp(Color.white, flashColor, flash));
+                block.SetColor(ColorId, Color.Lerp(baseColor, flashColor, flash));
                 foreach (var r in renderers) r.SetPropertyBlock(block);
             }
         }

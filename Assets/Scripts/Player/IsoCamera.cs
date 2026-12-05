@@ -11,9 +11,9 @@ namespace DemoARPG
         public Transform target;
         public float pitch = 52f;
         public float yaw = 0f;
-        public float distance = 19f;
+        public float distance = 16f;
         public float followTime = 0.1f;
-        public float minDistance = 9f;
+        public float minDistance = 7f;
         public float maxDistance = 30f;
         public float shakeDecay = 6f;
 
