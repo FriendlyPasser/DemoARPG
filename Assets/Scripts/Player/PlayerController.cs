@@ -282,7 +282,7 @@ namespace DemoARPG
         void SetDestination(Vector3 point)
         {
             if (!agent.enabled) return;
-            if (NavMesh.SamplePosition(point, out var hit, 6f, NavMesh.AllAreas)) point = hit.position;
+            if (NavMesh.SamplePosition(point, out var hit, 100f, NavMesh.AllAreas)) point = hit.position;
             if (Flat(point - transform.position).magnitude < stopDistance) { hasPath = false; return; }
 
             if (NavMesh.CalculatePath(transform.position, point, NavMesh.AllAreas, path) && path.status != NavMeshPathStatus.PathInvalid)
@@ -293,11 +293,7 @@ namespace DemoARPG
             }
             else
             {
-                corners[0] = transform.position;
-                corners[1] = point;
-                cornerCount = 2;
-                cornerIndex = 1;
-                hasPath = true;
+                hasPath = false;
             }
         }
 
@@ -311,7 +307,7 @@ namespace DemoARPG
         void TickLocomotion(float dt)
         {
             if (ConsumeBufferedDodge()) { StartDodge(); return; }
-            if (ConsumeBufferedSkill(out var skill)) { StartAttack(skill, Flat(aimPoint - transform.position)); return; }
+            if (ConsumeBufferedSkill(out var skill)) { StartAttack(skill, Flat(aimPoint - transform.position), skill != basicAttack); return; }
 
             if (target != null && target.IsAlive)
             {
@@ -377,7 +373,7 @@ namespace DemoARPG
 
         // --------------------------------------------------------------- attack
 
-        void StartAttack(Skill skill, Vector3 dir)
+        void StartAttack(Skill skill, Vector3 dir, bool lunge = true)
         {
             state = State.Attack;
             activeSkill = skill;
@@ -386,7 +382,7 @@ namespace DemoARPG
             hitDone = false;
             actionTime = 0f;
             aimDir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
-            lungeLeft = skill.lunge;
+            lungeLeft = lunge ? skill.lunge : 0f;
 
             string anim = skill.animStates[skill.nextAnim];
             skill.nextAnim = (skill.nextAnim + 1) % skill.animStates.Length;
@@ -438,9 +434,10 @@ namespace DemoARPG
             if (t >= s.cancelTime)
             {
                 if (ConsumeBufferedDodge()) { EndAttack(); StartDodge(); return; }
-                if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position)); return; }
+                if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position), next != basicAttack); return; }
                 if (target != null && target.IsAlive && Flat(target.transform.position - transform.position).magnitude <= basicAttack.range * 0.8f + target.radius)
                 {
+                    targetAttackStarted = true;
                     StartAttack(basicAttack, Flat(target.transform.position - transform.position));
                     return;
                 }
