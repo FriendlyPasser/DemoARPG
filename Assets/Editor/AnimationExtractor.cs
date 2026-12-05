@@ -44,8 +44,12 @@ namespace DemoARPG.EditorTools
                     settings.loopTime = name.EndsWith("_Loop") || name == "Sword_Idle";
                     AnimationUtility.SetAnimationClipSettings(copy, settings);
                     string path = OutDir + "/" + name + ".anim";
-                    AssetDatabase.DeleteAsset(path);
-                    AssetDatabase.CreateAsset(copy, path);
+                    // Overwrite in place so controllers that reference the clip keep working.
+                    var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                    if (existing == null) { AssetDatabase.CreateAsset(copy, path); continue; }
+                    EditorUtility.CopySerialized(copy, existing);
+                    EditorUtility.SetDirty(existing);
+                    Object.DestroyImmediate(copy);
                 }
             }
             AssetDatabase.SaveAssets();
