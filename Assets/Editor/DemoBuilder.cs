@@ -323,6 +323,7 @@ namespace DemoARPG.EditorTools
             anim.runtimeAnimatorController = ctrl;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            FaceForward(model);
             return model;
         }
 
@@ -397,6 +398,15 @@ namespace DemoARPG.EditorTools
             Object.DestroyImmediate(src);
         }
 
+        /// <summary>Turns the model so the way its feet point is the parent's forward.</summary>
+        static void FaceForward(GameObject model)
+        {
+            Vector3 toes = Find(model, "ball_l").position - Find(model, "foot_l").position;
+            toes.y = 0f;
+            float turn = Vector3.SignedAngle(toes, model.transform.parent.forward, Vector3.up);
+            model.transform.rotation = Quaternion.AngleAxis(turn, Vector3.up) * model.transform.rotation;
+        }
+
         /// <summary>The player: the base skeleton wearing the skinned plate armor over a dark under-layer.</summary>
         static GameObject ArmoredCharacter(Transform parent, Material under, Material armor, AnimatorController ctrl, out Animator anim)
         {
@@ -416,6 +426,7 @@ namespace DemoARPG.EditorTools
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             AttachArmor(model, armor);
+            FaceForward(model);
             return model;
         }
 
