@@ -14,7 +14,6 @@ namespace DemoARPG
         string outDir;
         PlayerController player;
         PlayerController.InputFrame frame;
-        bool pressQueued;
         int frameIndex;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -59,9 +58,6 @@ namespace DemoARPG
         PlayerController.InputFrame ReadFrame()
         {
             var f = frame;
-            f.hover = PlayerController.NearestEnemy(f.aimPoint, 0.9f);
-            f.moveDown = pressQueued;
-            pressQueued = false;
             frame.dodgeDown = false;
             return f;
         }
@@ -83,38 +79,44 @@ namespace DemoARPG
         }
 
         void Aim(float x, float z) { frame.aimPoint = new Vector3(x, 0f, z); }
-        void Press() { frame.moveHeld = true; pressQueued = true; }
-        void Release() { frame.moveHeld = false; }
+        void Move(float x, float z) { frame.moveDir = new Vector3(x, 0f, z).normalized; }
+        void Stop() { frame.moveDir = Vector3.zero; }
 
         IEnumerator Script()
         {
             yield return Wait(0.5f);
 
-            // Run, sharp turns and stop.
-            Aim(5f, 0f); Press(); yield return Wait(0.9f);
-            Aim(-5f, 1f); yield return Wait(1.2f);
-            Aim(-5f, -4f); yield return Wait(0.5f);
-            Release(); yield return Wait(0.8f);
+            // Run, reverse, strafe and back off while the body keeps facing the cursor.
+            Aim(0f, 8f);
+            Move(1f, 0f); yield return Wait(0.9f);
+            Move(-1f, 0f); yield return Wait(1.4f);
+            Move(0f, -1f); yield return Wait(0.6f);
+            Stop(); yield return Wait(0.6f);
 
-            // Click an enemy: walk into range and keep attacking while held.
-            Aim(0f, 6f); Press(); yield return Wait(3.2f);
-            Release(); yield return Wait(0.4f);
+            // Sweep the cursor around while standing and while running.
+            Aim(8f, -2f); yield return Wait(0.5f);
+            Aim(-8f, -2f); yield return Wait(0.5f);
+            Move(1f, 1f); Aim(0f, 6f); yield return Wait(1.0f);
+
+            // Run up to the enemies and hold attack.
+            Move(0f, 1f); yield return Wait(0.6f);
+            Stop(); frame.attack = true; yield return Wait(3.0f);
+            frame.attack = false; yield return Wait(0.4f);
 
             // Heavy strike, then cancel its recovery into movement.
             Aim(-2.2f, 7.2f); frame.heavy = true; yield return Wait(0.1f); frame.heavy = false;
-            yield return Wait(0.25f);
-            Aim(3f, 2f); Press(); yield return Wait(0.2f); Release(); yield return Wait(1.2f);
+            yield return Wait(0.5f);
+            Move(1f, -1f); yield return Wait(0.8f); Stop(); yield return Wait(0.4f);
 
-            // Dodge through and spin.
-            Aim(1f, 7f); frame.dodgeDown = true; yield return Wait(0.6f);
+            // Roll towards the cursor, spin, then roll along the held keys.
+            Aim(1f, 7f); frame.dodgeDown = true; yield return Wait(0.7f);
             frame.spin = true; yield return Wait(0.1f); frame.spin = false; yield return Wait(1.0f);
+            Move(1f, 0f); yield return Wait(0.4f);
+            frame.dodgeDown = true; yield return Wait(0.9f);
 
-            // Attack in place (shift) at empty air, then run away with a dodge in the middle.
-            Aim(8f, 3f); frame.standStill = true; Press(); yield return Wait(1.3f);
-            frame.standStill = false; Release();
-            Aim(8f, -6f); Press(); yield return Wait(0.5f);
-            frame.dodgeDown = true; yield return Wait(1.2f);
-            Release(); yield return Wait(0.6f);
+            // Attack while the keys are held.
+            frame.attack = true; yield return Wait(1.0f); frame.attack = false;
+            Stop(); yield return Wait(0.8f);
         }
     }
 }

@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 namespace DemoARPG
 {
     /// <summary>
-    /// Path of Exile style character control: click/hold to move, attacks with
+    /// Path of Exile style character control: WASD to move, cursor to aim, attacks with
     /// wind-up / hit / recovery phases, input buffering and animation cancelling.
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
@@ -44,8 +44,9 @@ namespace DemoARPG
         public struct InputFrame
         {
             public Vector3 aimPoint;
-            public Damageable hover;
-            public bool moveHeld, moveDown, standStill, heavy, spin, dodgeDown;
+            /// <summary>Keyboard move direction on the ground plane, zero when no key is held.</summary>
+            public Vector3 moveDir;
+            public bool attack, heavy, spin, dodgeDown;
         }
 
         /// <summary>When set, replaces device input (used by the scripted playtest).</summary>
@@ -57,8 +58,8 @@ namespace DemoARPG
         public float moveSpeed = 5.2f;
         public float acceleration = 60f;
         public float deceleration = 80f;
-        public float turnSpeed = 1080f;
-        public float stopDistance = 0.12f;
+        [Tooltip("Turn rate towards the cursor.")]
+        public float turnSpeed = 540f;
         [Tooltip("Ground speed at which the run clip plays without foot sliding.")]
         public float runClipSpeed = 4f;
         public float bodyRadius = 0.35f;
@@ -73,14 +74,14 @@ namespace DemoARPG
             {
                 new Swing("Sword_Regular_A", 0.25f, 0.5f, 0.95f),
                 new Swing("Sword_Regular_B", 0.26f, 0.55f, 1f),
-                new Swing("Sword_Regular_C", 0.66f, 0.95f, 1.4f),
+                new Swing("Sword_Regular_C", 0.69f, 0.95f, 1.4f),
             },
             range = 2.2f,
         };
         public Skill heavyAttack = new Skill
         {
             name = "Heavy Strike",
-            swings = new[] { new Swing("Sword_Heavy_A", 0.39f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.39f, 0.7f, 1.1f) },
+            swings = new[] { new Swing("Sword_Heavy_A", 0.49f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.36f, 0.7f, 1.1f) },
             damage = 45f, knockback = 5f, lunge = 1.2f, range = 2.5f, arc = 70f, hitStop = 0.09f, shake = 0.25f,
         };
         public Skill spinAttack = new Skill
@@ -101,32 +102,25 @@ namespace DemoARPG
         [Header("References")]
         public Animator animator;
         public TrailRenderer weaponTrail;
-        public ClickMarker clickMarker;
 
-        public Damageable HoverTarget { get; private set; }
         public float DodgeCooldownLeft => Mathf.Max(0f, dodgeReadyAt - Time.time);
         public float SpinCooldownLeft => Mathf.Max(0f, spinAttack.readyAt - Time.time);
 
-        static readonly int SpeedId = Animator.StringToHash("Speed");
+        static readonly int MoveXId = Animator.StringToHash("MoveX");
+        static readonly int MoveZId = Animator.StringToHash("MoveZ");
         static readonly int MoveAnimSpeedId = Animator.StringToHash("MoveAnimSpeed");
         static readonly int ActionSpeedId = Animator.StringToHash("ActionSpeed");
 
         NavMeshAgent agent;
         Camera cam;
-        readonly Vector3[] corners = new Vector3[32];
-        NavMeshPath path;
-        int cornerCount, cornerIndex;
-        bool hasPath;
-
         State state;
         Vector3 velocity;
-        Damageable target;
-        bool targetAttackStarted;
-        bool moveHeld;
+        Vector3 keyMove;
 
         Skill bufferedSkill;
         float bufferedSkillTime = -10f;
         float bufferedDodgeTime = -10f;
+        Vector3 bufferedDodgeDir;
 
         Skill activeSkill;
         float actionTime;
@@ -139,6 +133,7 @@ namespace DemoARPG
         Vector3 dodgeDir;
         Vector3 aimPoint;
         float smoothedSpeed;
+        Vector3 smoothedLocalMove;
 
         void Awake()
         {
@@ -146,7 +141,6 @@ namespace DemoARPG
             agent.updateRotation = false;
             agent.updateUpAxis = false;
             agent.radius = bodyRadius;
-            path = new NavMeshPath();
             if (animator == null) animator = GetComponentInChildren<Animator>();
             if (weaponTrail != null) weaponTrail.emitting = false;
         }
@@ -189,44 +183,14 @@ namespace DemoARPG
         {
             InputFrame f = InputOverride != null ? InputOverride() : ReadDevice();
             aimPoint = f.aimPoint;
-            HoverTarget = f.hover;
+            keyMove = Flat(f.moveDir);
+            if (keyMove.sqrMagnitude > 1f) keyMove.Normalize();
+            if (keyMove.sqrMagnitude <= 0.01f) keyMove = Vector3.zero;
 
-            if (f.moveHeld && f.standStill)
-            {
-                target = null;
-                Buffer(basicAttack);
-            }
-            else if (f.moveDown)
-            {
-                if (HoverTarget != null)
-                {
-                    target = HoverTarget;
-                    targetAttackStarted = false;
-                }
-                else
-                {
-                    target = null;
-                    SetDestination(aimPoint);
-                    if (clickMarker != null) clickMarker.Show(aimPoint);
-                }
-            }
-            else if (f.moveHeld)
-            {
-                if (target == null || !target.IsAlive)
-                {
-                    target = null;
-                    SetDestination(aimPoint);
-                }
-            }
-            else if (target != null && targetAttackStarted)
-            {
-                target = null;
-            }
-            moveHeld = f.moveHeld;
-
+            if (f.attack) Buffer(basicAttack);
             if (f.heavy) Buffer(heavyAttack);
             if (f.spin) Buffer(spinAttack);
-            if (f.dodgeDown) bufferedDodgeTime = Time.time;
+            if (f.dodgeDown) { bufferedDodgeTime = Time.time; bufferedDodgeDir = keyMove; }
         }
 
         InputFrame ReadDevice()
@@ -239,35 +203,30 @@ namespace DemoARPG
                 Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
                 var ground = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
                 if (ground.Raycast(ray, out float dist)) f.aimPoint = ray.GetPoint(dist);
+                // A cursor over an enemy's body aims at that enemy, not at the ground seen behind it.
                 if (Physics.Raycast(ray, out var hit, 200f))
                 {
                     var d = hit.collider.GetComponentInParent<Damageable>();
-                    if (d != null && d.IsAlive) f.hover = d;
+                    if (d != null && d.IsAlive) f.aimPoint = d.transform.position;
                 }
-                if (f.hover == null) f.hover = NearestEnemy(f.aimPoint, 0.9f);
-                f.moveHeld = mouse.leftButton.isPressed;
-                f.moveDown = mouse.leftButton.wasPressedThisFrame;
+                f.attack = mouse.leftButton.isPressed;
                 f.heavy = mouse.rightButton.isPressed;
             }
             if (kb != null)
             {
-                f.standStill = kb.shiftKey.isPressed;
                 f.spin = kb.qKey.isPressed;
                 f.dodgeDown = kb.spaceKey.wasPressedThisFrame;
+                float x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
+                float z = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
+                if ((x != 0f || z != 0f) && cam != null)
+                {
+                    // Screen-relative: W is up the screen, D is right.
+                    Vector3 fwd = Flat(cam.transform.forward).normalized;
+                    Vector3 right = Flat(cam.transform.right).normalized;
+                    f.moveDir = (fwd * z + right * x).normalized;
+                }
             }
             return f;
-        }
-
-        public static Damageable NearestEnemy(Vector3 point, float maxDist)
-        {
-            Damageable best = null;
-            foreach (var d in Damageable.All)
-            {
-                if (!d.IsAlive) continue;
-                float dist = Flat(d.transform.position - point).magnitude;
-                if (dist < maxDist) { maxDist = dist; best = d; }
-            }
-            return best;
         }
 
         void Buffer(Skill skill)
@@ -294,70 +253,19 @@ namespace DemoARPG
 
         // ------------------------------------------------------------- movement
 
-        void SetDestination(Vector3 point)
-        {
-            if (!agent.enabled) return;
-            if (NavMesh.SamplePosition(point, out var hit, 100f, NavMesh.AllAreas)) point = hit.position;
-            if (Flat(point - transform.position).magnitude < stopDistance) { hasPath = false; return; }
-
-            if (NavMesh.CalculatePath(transform.position, point, NavMesh.AllAreas, path) && path.status != NavMeshPathStatus.PathInvalid)
-            {
-                cornerCount = path.GetCornersNonAlloc(corners);
-                cornerIndex = 1;
-                hasPath = cornerCount > 1;
-            }
-            else
-            {
-                hasPath = false;
-            }
-        }
-
-        float RemainingDistance()
-        {
-            float d = Flat(corners[cornerIndex] - transform.position).magnitude;
-            for (int i = cornerIndex; i < cornerCount - 1; i++) d += Flat(corners[i + 1] - corners[i]).magnitude;
-            return d;
-        }
-
         void TickLocomotion(float dt)
         {
             if (ConsumeBufferedDodge()) { StartDodge(); return; }
-            if (ConsumeBufferedSkill(out var skill)) { StartAttack(skill, Flat(aimPoint - transform.position), skill != basicAttack); return; }
+            if (ConsumeBufferedSkill(out var skill)) { StartAttack(skill, Flat(aimPoint - transform.position)); return; }
 
-            if (target != null && target.IsAlive)
-            {
-                Vector3 toTarget = Flat(target.transform.position - transform.position);
-                float reach = basicAttack.range * 0.8f + target.radius;
-                if (toTarget.magnitude <= reach)
-                {
-                    targetAttackStarted = true;
-                    StartAttack(basicAttack, toTarget);
-                    return;
-                }
-                SetDestination(target.transform.position);
-            }
-
-            Vector3 desired = Vector3.zero;
-            if (hasPath)
-            {
-                while (cornerIndex < cornerCount - 1 && Flat(corners[cornerIndex] - transform.position).magnitude < 0.25f) cornerIndex++;
-                float remaining = RemainingDistance();
-                if (remaining <= stopDistance)
-                {
-                    hasPath = false;
-                }
-                else
-                {
-                    // Brake so the character arrives without overshooting.
-                    float speed = Mathf.Min(moveSpeed, Mathf.Sqrt(2f * deceleration * 0.5f * remaining) + 0.5f);
-                    desired = Flat(corners[cornerIndex] - transform.position).normalized * speed;
-                }
-            }
+            Vector3 desired = keyMove * moveSpeed;
 
             float rate = desired.sqrMagnitude >= velocity.sqrMagnitude ? acceleration : deceleration;
             velocity = Vector3.MoveTowards(velocity, desired, rate * dt);
             if (velocity.sqrMagnitude > 1e-6f) agent.Move(velocity * dt);
-            if (desired.sqrMagnitude > 0.01f) Face(desired, turnSpeed, dt);
+            // Keys move, the cursor aims: the body turns to the cursor and strafes.
+            Vector3 aim = Flat(aimPoint - transform.position);
+            if (aim.sqrMagnitude > 0.09f) Face(aim, turnSpeed, dt);
         }
 
         void Face(Vector3 dir, float degPerSec, float dt)
@@ -393,7 +301,6 @@ namespace DemoARPG
             state = State.Attack;
             activeSkill = skill;
             skill.readyAt = Time.time + skill.cooldown;
-            hasPath = false;
             hitDone = false;
             actionTime = 0f;
             aimDir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
@@ -442,14 +349,8 @@ namespace DemoARPG
             if (t >= swing.cancelTime)
             {
                 if (ConsumeBufferedDodge()) { EndAttack(); StartDodge(); return; }
-                if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position), next != basicAttack); return; }
-                if (target != null && target.IsAlive && Flat(target.transform.position - transform.position).magnitude <= basicAttack.range * 0.8f + target.radius)
-                {
-                    targetAttackStarted = true;
-                    StartAttack(basicAttack, Flat(target.transform.position - transform.position));
-                    return;
-                }
-                if (hasPath || (target != null && target.IsAlive)) { EndAttack(); ToLocomotion(0.12f); return; }
+                if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position)); return; }
+                if (keyMove != Vector3.zero) { EndAttack(); ToLocomotion(0.12f); return; }
             }
 
             if (t >= swing.endTime) { EndAttack(); ToLocomotion(0.22f); }
@@ -505,12 +406,11 @@ namespace DemoARPG
         {
             state = State.Dodge;
             dodgeReadyAt = Time.time + dodgeCooldown;
-            Vector3 dir = Flat(aimPoint - transform.position);
+            // Roll the way the keys were held when the roll was pressed; without keys, towards the cursor.
+            Vector3 dir = bufferedDodgeDir != Vector3.zero ? bufferedDodgeDir : Flat(aimPoint - transform.position);
             dodgeDir = dir.sqrMagnitude > 0.04f ? dir.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDir, Vector3.up);
             actionTime = 0f;
-            hasPath = false;
-            target = null;
             animator.SetFloat(ActionSpeedId, dodgeClipTime / dodgeDuration);
             animator.CrossFadeInFixedTime(dodgeState, 0.05f, 0, 0f);
         }
@@ -527,7 +427,7 @@ namespace DemoARPG
 
             if (t >= 1f)
             {
-                if (!moveHeld) velocity = dodgeDir * moveSpeed * 0.5f;
+                if (keyMove == Vector3.zero) velocity = dodgeDir * moveSpeed * 0.5f;
                 ToLocomotion(0.15f);
             }
         }
@@ -538,7 +438,10 @@ namespace DemoARPG
         {
             float speed = state == State.Locomotion ? velocity.magnitude : 0f;
             smoothedSpeed = Mathf.Lerp(smoothedSpeed, speed, 1f - Mathf.Exp(-18f * dt));
-            animator.SetFloat(SpeedId, Mathf.Clamp01(smoothedSpeed / moveSpeed));
+            Vector3 local = state == State.Locomotion ? transform.InverseTransformDirection(velocity) / moveSpeed : Vector3.zero;
+            smoothedLocalMove = Vector3.Lerp(smoothedLocalMove, Vector3.ClampMagnitude(local, 1f), 1f - Mathf.Exp(-14f * dt));
+            animator.SetFloat(MoveXId, smoothedLocalMove.x);
+            animator.SetFloat(MoveZId, smoothedLocalMove.z);
             animator.SetFloat(MoveAnimSpeedId, Mathf.Lerp(1f, Mathf.Clamp(smoothedSpeed / runClipSpeed, 0.7f, 1.6f), Mathf.Clamp01(smoothedSpeed / moveSpeed * 2f)));
         }
 

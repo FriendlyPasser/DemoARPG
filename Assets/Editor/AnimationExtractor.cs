@@ -14,7 +14,8 @@ namespace DemoARPG.EditorTools
         static readonly string[] Sources = { "Assets/_Source/UAL1.fbx", "Assets/_Source/UAL2.fbx" };
         static readonly string[] Wanted =
         {
-            "Sword_Idle", "Idle_Loop", "Jog_Fwd_Loop", "Sprint_Loop", "Roll",
+            "Sword_Idle", "Idle_Loop", "Jog_Fwd_Loop", "Jog_Fwd_L_Loop", "Jog_Fwd_R_Loop", "Jog_Left_Loop", "Jog_Right_Loop",
+            "Jog_Bwd_Loop", "Jog_Bwd_L_Loop", "Jog_Bwd_R_Loop", "Sprint_Loop", "Roll",
             "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Sword_Light_C",
             "Sword_Heavy_A", "Sword_Heavy_B", "Sword_Heavy_C",
             "Sword_Regular_A_Rec", "Sword_Regular_B_Rec", "Sword_Heavy_A_Rec", "Sword_Heavy_B_Rec", "Sword_Heavy_C_Rec",
@@ -36,6 +37,8 @@ namespace DemoARPG.EditorTools
                 }
                 foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>())
                 {
+                    // The importer also exposes editor-only preview copies, which do not exist in builds.
+                    if (clip.name.StartsWith("__preview__")) continue;
                     string name = clip.name.Substring(clip.name.LastIndexOf('|') + 1);
                     if (!Wanted.Contains(name)) continue;
                     var copy = Object.Instantiate(clip);
