@@ -204,7 +204,7 @@ namespace DemoARPG
             // A held input must not replace a skill that was tapped and is still waiting to come out.
             if (!tapped && bufferedSkillTapped && bufferedSkill != null && bufferedSkill != slot
                 && Time.time - bufferedSkillTime <= inputBufferTime) return;
-            bufferedSkillTapped = tapped;
+            bufferedSkillTapped = tapped || (bufferedSkillTapped && bufferedSkill == slot);
             bufferedSkill = slot;
             bufferedSkillTime = Time.time;
         }
