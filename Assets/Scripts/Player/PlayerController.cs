@@ -130,6 +130,7 @@ namespace DemoARPG
         Skill bufferedSkill;
         float bufferedSkillTime = -10f;
         float bufferedDodgeTime = -10f;
+        Vector3 bufferedDodgeDir;
 
         Skill activeSkill;
         float actionTime;
@@ -241,7 +242,7 @@ namespace DemoARPG
 
             if (f.heavy) Buffer(heavyAttack);
             if (f.spin) Buffer(spinAttack);
-            if (f.dodgeDown) bufferedDodgeTime = Time.time;
+            if (f.dodgeDown) { bufferedDodgeTime = Time.time; bufferedDodgeDir = keyMove; }
         }
 
         InputFrame ReadDevice()
@@ -533,8 +534,8 @@ namespace DemoARPG
         {
             state = State.Dodge;
             dodgeReadyAt = Time.time + dodgeCooldown;
-            // Roll the way the keys are held; without keys, towards the cursor.
-            Vector3 dir = keyMove != Vector3.zero ? keyMove : Flat(aimPoint - transform.position);
+            // Roll the way the keys were held when the roll was pressed; without keys, towards the cursor.
+            Vector3 dir = bufferedDodgeDir != Vector3.zero ? bufferedDodgeDir : Flat(aimPoint - transform.position);
             dodgeDir = dir.sqrMagnitude > 0.04f ? dir.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDir, Vector3.up);
             actionTime = 0f;
