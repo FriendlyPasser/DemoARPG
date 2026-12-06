@@ -81,6 +81,8 @@ namespace DemoARPG
 
         SkillSlot bufferedSkill;
         float bufferedSkillTime = -10f;
+        bool bufferedSkillTapped;
+        int prevSkills;
         float bufferedDodgeTime = -10f;
         Vector3 bufferedDodgeDir;
 
@@ -151,7 +153,8 @@ namespace DemoARPG
             if (keyMove.sqrMagnitude <= 0.01f) keyMove = Vector3.zero;
 
             for (int i = 0; i < slots.Length; i++)
-                if ((f.skills & (1 << i)) != 0) Buffer(slots[i]);
+                if ((f.skills & (1 << i)) != 0) Buffer(slots[i], (prevSkills & (1 << i)) == 0);
+            prevSkills = f.skills;
             if (f.dodgeDown) { bufferedDodgeTime = Time.time; bufferedDodgeDir = keyMove; }
         }
 
@@ -194,9 +197,14 @@ namespace DemoARPG
             return f;
         }
 
-        void Buffer(SkillSlot slot)
+        void Buffer(SkillSlot slot, bool tapped)
         {
-            if (slot.skill == null || Time.time < slot.readyAt) return;
+            var skill = slot.skill;
+            if (skill == null || skill.actions == null || skill.actions.Length == 0 || Time.time < slot.readyAt) return;
+            // A held input must not replace a skill that was tapped and is still waiting to come out.
+            if (!tapped && bufferedSkillTapped && bufferedSkill != null && bufferedSkill != slot
+                && Time.time - bufferedSkillTime <= inputBufferTime) return;
+            bufferedSkillTapped = tapped;
             bufferedSkill = slot;
             bufferedSkillTime = Time.time;
         }
