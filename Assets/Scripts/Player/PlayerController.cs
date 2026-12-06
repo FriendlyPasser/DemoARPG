@@ -203,6 +203,12 @@ namespace DemoARPG
                 Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
                 var ground = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
                 if (ground.Raycast(ray, out float dist)) f.aimPoint = ray.GetPoint(dist);
+                // A cursor over an enemy's body aims at that enemy, not at the ground seen behind it.
+                if (Physics.Raycast(ray, out var hit, 200f))
+                {
+                    var d = hit.collider.GetComponentInParent<Damageable>();
+                    if (d != null && d.IsAlive) f.aimPoint = d.transform.position;
+                }
                 f.attack = mouse.leftButton.isPressed;
                 f.heavy = mouse.rightButton.isPressed;
             }
