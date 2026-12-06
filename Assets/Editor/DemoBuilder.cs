@@ -87,13 +87,24 @@ namespace DemoARPG.EditorTools
         static AnimatorController BuildPlayerController(string path)
         {
             var ctrl = NewController(path);
+            ctrl.AddParameter("MoveX", AnimatorControllerParameterType.Float);
+            ctrl.AddParameter("MoveZ", AnimatorControllerParameterType.Float);
             var sm = ctrl.layers[0].stateMachine;
             var loco = ctrl.CreateBlendTreeInController("Locomotion", out BlendTree tree, 0);
-            tree.blendType = BlendTreeType.Simple1D;
-            tree.blendParameter = "Speed";
-            tree.useAutomaticThresholds = false;
-            tree.AddChild(Clip("Sword_Idle"), 0f);
-            tree.AddChild(Clip("Jog_Fwd_Loop"), 1f);
+            // Strafing: the blend follows the velocity relative to the way the body faces.
+            tree.blendType = BlendTreeType.FreeformDirectional2D;
+            tree.blendParameter = "MoveX";
+            tree.blendParameterY = "MoveZ";
+            const float d = 0.7071f;
+            tree.AddChild(Clip("Sword_Idle"), Vector2.zero);
+            tree.AddChild(Clip("Jog_Fwd_Loop"), new Vector2(0f, 1f));
+            tree.AddChild(Clip("Jog_Fwd_L_Loop"), new Vector2(-d, d));
+            tree.AddChild(Clip("Jog_Fwd_R_Loop"), new Vector2(d, d));
+            tree.AddChild(Clip("Jog_Left_Loop"), new Vector2(-1f, 0f));
+            tree.AddChild(Clip("Jog_Right_Loop"), new Vector2(1f, 0f));
+            tree.AddChild(Clip("Jog_Bwd_Loop"), new Vector2(0f, -1f));
+            tree.AddChild(Clip("Jog_Bwd_L_Loop"), new Vector2(-d, -d));
+            tree.AddChild(Clip("Jog_Bwd_R_Loop"), new Vector2(d, -d));
             loco.speedParameter = "MoveAnimSpeed";
             loco.speedParameterActive = true;
             sm.defaultState = loco;

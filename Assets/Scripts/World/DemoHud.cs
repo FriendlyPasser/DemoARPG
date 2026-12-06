@@ -12,7 +12,7 @@ namespace DemoARPG
             if (style == null) style = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true };
             GUI.color = Color.white;
             string text =
-                "<b>WASD</b> 移动\n" +
+                "<b>WASD</b> 移动，鼠标决定朝向\n" +
                 "<b>左键</b> 移动 / 点击敌人攻击（可按住）\n" +
                 "<b>Shift+左键</b> 原地攻击\n" +
                 "<b>右键</b> 重击\n" +

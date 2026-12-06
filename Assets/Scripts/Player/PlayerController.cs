@@ -60,6 +60,8 @@ namespace DemoARPG
         public float acceleration = 60f;
         public float deceleration = 80f;
         public float turnSpeed = 1080f;
+        [Tooltip("Turn rate towards the cursor while moving with the keys.")]
+        public float aimTurnSpeed = 540f;
         public float stopDistance = 0.12f;
         [Tooltip("Ground speed at which the run clip plays without foot sliding.")]
         public float runClipSpeed = 4f;
@@ -109,7 +111,8 @@ namespace DemoARPG
         public float DodgeCooldownLeft => Mathf.Max(0f, dodgeReadyAt - Time.time);
         public float SpinCooldownLeft => Mathf.Max(0f, spinAttack.readyAt - Time.time);
 
-        static readonly int SpeedId = Animator.StringToHash("Speed");
+        static readonly int MoveXId = Animator.StringToHash("MoveX");
+        static readonly int MoveZId = Animator.StringToHash("MoveZ");
         static readonly int MoveAnimSpeedId = Animator.StringToHash("MoveAnimSpeed");
         static readonly int ActionSpeedId = Animator.StringToHash("ActionSpeed");
 
@@ -143,6 +146,7 @@ namespace DemoARPG
         Vector3 dodgeDir;
         Vector3 aimPoint;
         float smoothedSpeed;
+        Vector3 smoothedLocalMove;
 
         void Awake()
         {
@@ -386,7 +390,13 @@ namespace DemoARPG
             float rate = desired.sqrMagnitude >= velocity.sqrMagnitude ? acceleration : deceleration;
             velocity = Vector3.MoveTowards(velocity, desired, rate * dt);
             if (velocity.sqrMagnitude > 1e-6f) agent.Move(velocity * dt);
-            if (desired.sqrMagnitude > 0.01f) Face(desired, turnSpeed, dt);
+            if (keyMove != Vector3.zero)
+            {
+                // Keys move, the cursor aims: the body turns to the cursor and strafes.
+                Vector3 aim = Flat(aimPoint - transform.position);
+                if (aim.sqrMagnitude > 0.09f) Face(aim, aimTurnSpeed, dt);
+            }
+            else if (desired.sqrMagnitude > 0.01f) Face(desired, turnSpeed, dt);
         }
 
         void Face(Vector3 dir, float degPerSec, float dt)
@@ -568,7 +578,10 @@ namespace DemoARPG
         {
             float speed = state == State.Locomotion ? velocity.magnitude : 0f;
             smoothedSpeed = Mathf.Lerp(smoothedSpeed, speed, 1f - Mathf.Exp(-18f * dt));
-            animator.SetFloat(SpeedId, Mathf.Clamp01(smoothedSpeed / moveSpeed));
+            Vector3 local = state == State.Locomotion ? transform.InverseTransformDirection(velocity) / moveSpeed : Vector3.zero;
+            smoothedLocalMove = Vector3.Lerp(smoothedLocalMove, Vector3.ClampMagnitude(local, 1f), 1f - Mathf.Exp(-14f * dt));
+            animator.SetFloat(MoveXId, smoothedLocalMove.x);
+            animator.SetFloat(MoveZId, smoothedLocalMove.z);
             animator.SetFloat(MoveAnimSpeedId, Mathf.Lerp(1f, Mathf.Clamp(smoothedSpeed / runClipSpeed, 0.7f, 1.6f), Mathf.Clamp01(smoothedSpeed / moveSpeed * 2f)));
         }
 

@@ -117,9 +117,12 @@ namespace DemoARPG
             Release(); yield return Wait(0.6f);
 
             // Keyboard: run, reverse, diagonal, roll along the keys, attack while moving.
+            // The cursor stays put, so the body keeps facing it while running, strafing and backing off.
             Aim(0f, 0f);
             frame.moveDir = Vector3.right; yield return Wait(0.8f);
-            frame.moveDir = Vector3.left; yield return Wait(0.8f);
+            frame.moveDir = Vector3.left; yield return Wait(1.6f);
+            frame.moveDir = Vector3.forward; yield return Wait(1.0f);
+            Aim(8f, 8f); yield return Wait(0.6f);
             frame.moveDir = new Vector3(1f, 0f, 1f).normalized; yield return Wait(0.5f);
             frame.dodgeDown = true; yield return Wait(0.9f);
             Aim(0f, 6f); Press(); yield return Wait(0.6f); Release();
