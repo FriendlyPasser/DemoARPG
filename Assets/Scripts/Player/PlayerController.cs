@@ -12,33 +12,15 @@ namespace DemoARPG
     [RequireComponent(typeof(NavMeshAgent))]
     public class PlayerController : MonoBehaviour
     {
+        /// <summary>A skill bound to an input, with its cooldown and combo position.</summary>
         [System.Serializable]
-        public class Skill
+        public class SkillSlot
         {
-            public string name;
-            public Swing[] swings;
-            public float range = 2.4f;
-            public float arc = 120f;
-            public float damage = 20f;
-            public float knockback = 2f;
-            public float lunge = 0.5f;
-            public float hitStop = 0.05f;
-            public float shake = 0.12f;
-            public float cooldown;
+            public string keyLabel;
+            public SkillDefinition skill;
             [System.NonSerialized] public float readyAt;
-            [System.NonSerialized] public int nextAnim;
-        }
-
-        /// <summary>One animation of a skill. Times are seconds of animation at attack speed 1.</summary>
-        [System.Serializable]
-        public struct Swing
-        {
-            public string state;
-            public float hitTime, cancelTime, endTime;
-            public Swing(string state, float hitTime, float cancelTime, float endTime)
-            {
-                this.state = state; this.hitTime = hitTime; this.cancelTime = cancelTime; this.endTime = endTime;
-            }
+            [System.NonSerialized] public int nextAction;
+            public float CooldownLeft => Mathf.Max(0f, readyAt - Time.time);
         }
 
         public struct InputFrame
@@ -46,7 +28,9 @@ namespace DemoARPG
             public Vector3 aimPoint;
             /// <summary>Keyboard move direction on the ground plane, zero when no key is held.</summary>
             public Vector3 moveDir;
-            public bool attack, heavy, spin, dodgeDown;
+            /// <summary>Bit i is set while the input of `slots[i]` is held.</summary>
+            public int skills;
+            public bool dodgeDown;
         }
 
         /// <summary>When set, replaces device input (used by the scripted playtest).</summary>
@@ -67,29 +51,8 @@ namespace DemoARPG
         [Header("Combat")]
         public float attackSpeed = 1.25f;
         public float inputBufferTime = 0.25f;
-        public Skill basicAttack = new Skill
-        {
-            name = "Attack",
-            swings = new[]
-            {
-                new Swing("Sword_Regular_A", 0.25f, 0.5f, 0.95f),
-                new Swing("Sword_Regular_B", 0.26f, 0.55f, 1f),
-                new Swing("Sword_Regular_C", 0.69f, 0.95f, 1.4f),
-            },
-            range = 2.2f,
-        };
-        public Skill heavyAttack = new Skill
-        {
-            name = "Heavy Strike",
-            swings = new[] { new Swing("Sword_Heavy_A", 0.49f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.36f, 0.7f, 1.1f) },
-            damage = 45f, knockback = 5f, lunge = 1.2f, range = 2.5f, arc = 70f, hitStop = 0.09f, shake = 0.25f,
-        };
-        public Skill spinAttack = new Skill
-        {
-            name = "Cyclone Slash",
-            swings = new[] { new Swing("Sword_Heavy_C", 0.52f, 0.85f, 1.2f), new Swing("Sword_Heavy_C_Alt", 0.52f, 0.85f, 1.2f) },
-            damage = 30f, knockback = 3.5f, lunge = 0f, range = 2.7f, arc = 360f, hitStop = 0.07f, shake = 0.2f, cooldown = 1.5f,
-        };
+        [Tooltip("Left click, right click, Q, E, R, F.")]
+        public SkillSlot[] slots = new SkillSlot[0];
 
         [Header("Dodge")]
         public string dodgeState = "Roll";
@@ -104,7 +67,6 @@ namespace DemoARPG
         public TrailRenderer weaponTrail;
 
         public float DodgeCooldownLeft => Mathf.Max(0f, dodgeReadyAt - Time.time);
-        public float SpinCooldownLeft => Mathf.Max(0f, spinAttack.readyAt - Time.time);
 
         static readonly int MoveXId = Animator.StringToHash("MoveX");
         static readonly int MoveZId = Animator.StringToHash("MoveZ");
@@ -117,14 +79,17 @@ namespace DemoARPG
         Vector3 velocity;
         Vector3 keyMove;
 
-        Skill bufferedSkill;
+        SkillSlot bufferedSkill;
         float bufferedSkillTime = -10f;
+        bool bufferedSkillTapped;
+        int prevSkills;
         float bufferedDodgeTime = -10f;
         Vector3 bufferedDodgeDir;
 
-        Skill activeSkill;
+        SkillSlot activeSlot;
         float actionTime;
-        Swing swing;
+        BaseAction action;
+        Vector3 aimTarget;
         bool hitDone;
         Vector3 aimDir;
         float lungeLeft;
@@ -187,9 +152,9 @@ namespace DemoARPG
             if (keyMove.sqrMagnitude > 1f) keyMove.Normalize();
             if (keyMove.sqrMagnitude <= 0.01f) keyMove = Vector3.zero;
 
-            if (f.attack) Buffer(basicAttack);
-            if (f.heavy) Buffer(heavyAttack);
-            if (f.spin) Buffer(spinAttack);
+            for (int i = 0; i < slots.Length; i++)
+                if ((f.skills & (1 << i)) != 0) Buffer(slots[i], (prevSkills & (1 << i)) == 0);
+            prevSkills = f.skills;
             if (f.dodgeDown) { bufferedDodgeTime = Time.time; bufferedDodgeDir = keyMove; }
         }
 
@@ -209,12 +174,15 @@ namespace DemoARPG
                     var d = hit.collider.GetComponentInParent<Damageable>();
                     if (d != null && d.IsAlive) f.aimPoint = d.transform.position;
                 }
-                f.attack = mouse.leftButton.isPressed;
-                f.heavy = mouse.rightButton.isPressed;
+                if (mouse.leftButton.isPressed) f.skills |= 1;
+                if (mouse.rightButton.isPressed) f.skills |= 2;
             }
             if (kb != null)
             {
-                f.spin = kb.qKey.isPressed;
+                if (kb.qKey.isPressed) f.skills |= 4;
+                if (kb.eKey.isPressed) f.skills |= 8;
+                if (kb.rKey.isPressed) f.skills |= 16;
+                if (kb.fKey.isPressed) f.skills |= 32;
                 f.dodgeDown = kb.spaceKey.wasPressedThisFrame;
                 float x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
                 float z = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
@@ -229,17 +197,22 @@ namespace DemoARPG
             return f;
         }
 
-        void Buffer(Skill skill)
+        void Buffer(SkillSlot slot, bool tapped)
         {
-            if (Time.time < skill.readyAt) return;
-            bufferedSkill = skill;
+            var skill = slot.skill;
+            if (skill == null || skill.actions == null || skill.actions.Length == 0 || Time.time < slot.readyAt) return;
+            // A held input must not replace a skill that was tapped and is still waiting to come out.
+            if (!tapped && bufferedSkillTapped && bufferedSkill != null && bufferedSkill != slot
+                && Time.time - bufferedSkillTime <= inputBufferTime) return;
+            bufferedSkillTapped = tapped || (bufferedSkillTapped && bufferedSkill == slot);
+            bufferedSkill = slot;
             bufferedSkillTime = Time.time;
         }
 
-        bool ConsumeBufferedSkill(out Skill skill)
+        bool ConsumeBufferedSkill(out SkillSlot slot)
         {
-            skill = bufferedSkill;
-            if (skill == null || Time.time - bufferedSkillTime > inputBufferTime || Time.time < skill.readyAt) return false;
+            slot = bufferedSkill;
+            if (slot == null || Time.time - bufferedSkillTime > inputBufferTime || Time.time < slot.readyAt) return false;
             bufferedSkill = null;
             return true;
         }
@@ -296,38 +269,46 @@ namespace DemoARPG
 
         // --------------------------------------------------------------- attack
 
-        void StartAttack(Skill skill, Vector3 dir, bool lunge = true)
+        void StartAttack(SkillSlot slot, Vector3 dir)
         {
+            var skill = slot.skill;
             state = State.Attack;
-            activeSkill = skill;
-            skill.readyAt = Time.time + skill.cooldown;
+            activeSlot = slot;
+            slot.readyAt = Time.time + skill.cooldown;
             hitDone = false;
             actionTime = 0f;
             aimDir = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
-            lungeLeft = lunge ? skill.lunge : 0f;
+            aimTarget = aimPoint;
+            lungeLeft = skill.lunge;
 
-            swing = skill.swings[skill.nextAnim];
-            skill.nextAnim = (skill.nextAnim + 1) % skill.swings.Length;
+            // The skill only picks which base action to play; the motion and its timing belong to the action.
+            action = skill.actions[slot.nextAction % skill.actions.Length];
+            slot.nextAction = (slot.nextAction + 1) % skill.actions.Length;
+            if (weaponTrail != null)
+            {
+                weaponTrail.startColor = skill.trailColor;
+                weaponTrail.endColor = new Color(skill.trailColor.r, skill.trailColor.g, skill.trailColor.b, 0f);
+            }
             animator.SetFloat(ActionSpeedId, attackSpeed);
-            animator.CrossFadeInFixedTime(swing.state, 0.07f, 0, 0f);
+            animator.CrossFadeInFixedTime(action.StateName, 0.07f, 0, 0f);
         }
 
         void TickAttack(float dt)
         {
-            var s = activeSkill;
+            var skill = activeSlot.skill;
             float prev = actionTime;
             actionTime += dt * attackSpeed;
             float t = actionTime;
 
             velocity = Vector3.MoveTowards(velocity, Vector3.zero, deceleration * dt);
 
-            if (t < swing.hitTime)
+            if (t < action.hitTime)
             {
                 Face(aimDir, 1440f, dt);
                 if (lungeLeft > 0f)
                 {
                     // Ease the step in over the wind-up so the body weight follows the swing.
-                    float step = Mathf.Min(lungeLeft, s.lunge * (t - prev) / Mathf.Max(0.01f, swing.hitTime));
+                    float step = Mathf.Min(lungeLeft, skill.lunge * (t - prev) / Mathf.Max(0.01f, action.hitTime));
                     if (!BlockedByEnemy(aimDir, step)) agent.Move(aimDir * step);
                     lungeLeft -= step;
                 }
@@ -335,25 +316,25 @@ namespace DemoARPG
 
             if (weaponTrail != null)
             {
-                bool swinging = t > swing.hitTime - 0.14f && t < swing.hitTime + 0.1f;
+                bool swinging = action.weaponTrail && t > action.hitTime - 0.14f && t < action.hitTime + 0.1f;
                 if (swinging && !weaponTrail.emitting) weaponTrail.Clear();
                 weaponTrail.emitting = swinging;
             }
 
-            if (!hitDone && t >= swing.hitTime)
+            if (!hitDone && t >= action.hitTime)
             {
                 hitDone = true;
-                DealDamage(s);
+                DealDamage(skill);
             }
 
-            if (t >= swing.cancelTime)
+            if (t >= action.cancelTime)
             {
                 if (ConsumeBufferedDodge()) { EndAttack(); StartDodge(); return; }
                 if (ConsumeBufferedSkill(out var next)) { StartAttack(next, Flat(aimPoint - transform.position)); return; }
                 if (keyMove != Vector3.zero) { EndAttack(); ToLocomotion(0.12f); return; }
             }
 
-            if (t >= swing.endTime) { EndAttack(); ToLocomotion(0.22f); }
+            if (t >= action.endTime) { EndAttack(); ToLocomotion(0.22f); }
         }
 
         bool BlockedByEnemy(Vector3 dir, float step)
@@ -367,19 +348,31 @@ namespace DemoARPG
             return false;
         }
 
-        void DealDamage(Skill s)
+        void DealDamage(SkillDefinition s)
         {
+            bool atAim = s.shape == HitShape.CircleAtAim;
+            Vector3 centre = transform.position;
+            if (atAim) centre += Vector3.ClampMagnitude(Flat(aimTarget - transform.position), s.range);
+            float reach = atAim ? s.radius : s.range;
+
             bool any = false;
             foreach (var d in Damageable.All)
             {
                 if (!d.IsAlive) continue;
-                Vector3 to = Flat(d.transform.position - transform.position);
+                Vector3 to = Flat(d.transform.position - centre);
                 float dist = to.magnitude;
-                if (dist > s.range + d.radius) continue;
-                if (s.arc < 360f && dist > 0.01f && Vector3.Angle(transform.forward, to) > s.arc * 0.5f) continue;
+                if (dist > reach + d.radius) continue;
+                if (!atAim && s.arc < 360f && dist > 0.01f && Vector3.Angle(transform.forward, to) > s.arc * 0.5f) continue;
                 Vector3 pushDir = dist > 0.01f ? to / dist : transform.forward;
                 d.TakeHit(s.damage * Random.Range(0.85f, 1.15f), pushDir, s.knockback);
                 any = true;
+            }
+
+            if (s.hitEffect != null)
+            {
+                // Sector skills land in front of the body, full circles around it.
+                Vector3 at = atAim || s.arc >= 360f ? centre : centre + transform.forward * s.range * 0.6f;
+                Destroy(Instantiate(s.hitEffect, at, transform.rotation), 3f);
             }
             if (any)
             {
@@ -390,7 +383,7 @@ namespace DemoARPG
 
         void EndAttack()
         {
-            activeSkill = null;
+            activeSlot = null;
             if (weaponTrail != null) weaponTrail.emitting = false;
         }
 

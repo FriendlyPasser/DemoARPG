@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dcef6463a23e410ba7492750a8f10ee, type: 3}
+  m_Name: BasicAttack
+  m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.SkillDefinition
+  displayName: "\u666E\u653B"
+  actions:
+  - {fileID: 11400000, guid: 21c31d82744114cb6a3338180c657a5b, type: 2}
+  - {fileID: 11400000, guid: 22c8eb84db73a4900a095a4947957416, type: 2}
+  - {fileID: 11400000, guid: 984fcce28c2be4fc584ea5034d79a3f6, type: 2}
+  shape: 0
+  range: 2.2
+  arc: 120
+  radius: 2
+  damage: 20
+  knockback: 2
+  lunge: 0.5
+  cooldown: 0
+  hitStop: 0.05
+  shake: 0.12
+  trailColor: {r: 0.85, g: 0.9, b: 1, a: 1}
+  hitEffect: {fileID: 0}

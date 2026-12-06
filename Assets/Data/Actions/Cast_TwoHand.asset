@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb4f55e1efb344578ac6a4c5776f612b, type: 3}
+  m_Name: Cast_TwoHand
+  m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.BaseAction
+  displayName: "\u57FA\u7840\u53CC\u624B\u65BD\u6CD5"
+  kind: 4
+  clips:
+  - {fileID: 7400000, guid: 7ff07e84cd6eb4744999916dcb178779, type: 2}
+  - {fileID: 7400000, guid: 9078bf25d6e6a4a269f06c0d5c3ac8f3, type: 2}
+  - {fileID: 7400000, guid: 9078bf25d6e6a4a269f06c0d5c3ac8f3, type: 2}
+  - {fileID: 7400000, guid: 6ccc6d5a937714e57953776da2157cd3, type: 2}
+  hitTime: 0.6
+  cancelTime: 1.05
+  endTime: 1.6
+  weaponTrail: 0

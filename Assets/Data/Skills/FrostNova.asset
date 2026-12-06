@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dcef6463a23e410ba7492750a8f10ee, type: 3}
+  m_Name: FrostNova
+  m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.SkillDefinition
+  displayName: "\u51B0\u971C\u65B0\u661F"
+  actions:
+  - {fileID: 11400000, guid: 779223115ef67490c964f03902ed7988, type: 2}
+  shape: 0
+  range: 4.5
+  arc: 360
+  radius: 2
+  damage: 25
+  knockback: 6
+  lunge: 0
+  cooldown: 3
+  hitStop: 0.05
+  shake: 0.25
+  trailColor: {r: 0.85, g: 0.9, b: 1, a: 1}
+  hitEffect: {fileID: 2563199893554187594, guid: 734a7b2f3ab7343819e0c095f11387ff, type: 3}
