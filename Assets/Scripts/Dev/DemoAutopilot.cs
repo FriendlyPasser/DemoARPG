@@ -81,6 +81,7 @@ namespace DemoARPG
         void Aim(float x, float z) { frame.aimPoint = new Vector3(x, 0f, z); }
         void Move(float x, float z) { frame.moveDir = new Vector3(x, 0f, z).normalized; }
         void Stop() { frame.moveDir = Vector3.zero; }
+        void Hold(int slot, bool on) { if (on) frame.skills |= 1 << slot; else frame.skills &= ~(1 << slot); }
 
         IEnumerator Script()
         {
@@ -100,22 +101,29 @@ namespace DemoARPG
 
             // Run up to the enemies and hold attack.
             Move(0f, 1f); yield return Wait(0.6f);
-            Stop(); frame.attack = true; yield return Wait(3.0f);
-            frame.attack = false; yield return Wait(0.4f);
+            Stop(); Hold(0, true); yield return Wait(3.0f);
+            Hold(0, false); yield return Wait(0.4f);
 
             // Heavy strike, then cancel its recovery into movement.
-            Aim(-2.2f, 7.2f); frame.heavy = true; yield return Wait(0.1f); frame.heavy = false;
+            Aim(-2.2f, 7.2f); Hold(1, true); yield return Wait(0.1f); Hold(1, false);
             yield return Wait(0.5f);
             Move(1f, -1f); yield return Wait(0.8f); Stop(); yield return Wait(0.4f);
 
             // Roll towards the cursor, spin, then roll along the held keys.
             Aim(1f, 7f); frame.dodgeDown = true; yield return Wait(0.7f);
-            frame.spin = true; yield return Wait(0.1f); frame.spin = false; yield return Wait(1.0f);
+            Hold(2, true); yield return Wait(0.1f); Hold(2, false); yield return Wait(1.0f);
             Move(1f, 0f); yield return Wait(0.4f);
             frame.dodgeDown = true; yield return Wait(0.9f);
 
+            // Skills that reuse base actions: a one-handed cast at the cursor, a two-handed nova, a flaming chop.
+            Stop(); Aim(-1f, 7f);
+            Hold(3, true); yield return Wait(0.1f); Hold(3, false); yield return Wait(1.3f);
+            Hold(4, true); yield return Wait(0.1f); Hold(4, false); yield return Wait(1.5f);
+            Hold(5, true); yield return Wait(0.1f); Hold(5, false); yield return Wait(1.5f);
+            Move(1f, 0f);
+
             // Attack while the keys are held.
-            frame.attack = true; yield return Wait(1.0f); frame.attack = false;
+            Hold(0, true); yield return Wait(1.0f); Hold(0, false);
             Stop(); yield return Wait(0.8f);
         }
     }

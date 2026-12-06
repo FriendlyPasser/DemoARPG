@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cb4f55e1efb344578ac6a4c5776f612b, type: 3}
+  m_Name: Slash_Right
+  m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.BaseAction
+  displayName: "\u57FA\u7840\u6A2A\u780D\uFF08\u53F3\u5411\u5DE6\uFF09"
+  kind: 0
+  clips:
+  - {fileID: 7400000, guid: dd36632cec0524f3683c241e21c9d751, type: 2}
+  - {fileID: 7400000, guid: eb6027a8640404004bf4acb444ad1d48, type: 2}
+  hitTime: 0.25
+  cancelTime: 0.5
+  endTime: 0.95
+  weaponTrail: 1

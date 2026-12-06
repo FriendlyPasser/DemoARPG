@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2dcef6463a23e410ba7492750a8f10ee, type: 3}
+  m_Name: FireBlast
+  m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.SkillDefinition
+  displayName: "\u70C8\u7130\u7206\u7834"
+  actions:
+  - {fileID: 11400000, guid: 9d53843fa9ee34a8694cea41c47ebac8, type: 2}
+  shape: 1
+  range: 9
+  arc: 120
+  radius: 2.2
+  damage: 35
+  knockback: 3
+  lunge: 0
+  cooldown: 1
+  hitStop: 0.05
+  shake: 0.2
+  trailColor: {r: 0.85, g: 0.9, b: 1, a: 1}
+  hitEffect: {fileID: 6075946621108985707, guid: 991bdd80f61004856a9cedb704ff1f09, type: 3}

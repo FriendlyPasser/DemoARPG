@@ -20,10 +20,9 @@ namespace DemoARPG.EditorTools
         const string GeneratedDir = "Assets/Generated";
         const string ScenePath = "Assets/Scenes/Demo.unity";
 
-        static readonly string[] PlayerActions =
-        {
-            "Sword_Regular_A", "Sword_Regular_B", "Sword_Regular_C", "Sword_Heavy_A", "Sword_Heavy_B", "Sword_Heavy_C", "Roll",
-        };
+        const string ActionDir = "Assets/Data/Actions";
+        const string SkillDir = "Assets/Data/Skills";
+        const string EffectDir = GeneratedDir + "/Effects";
 
         [MenuItem("DemoARPG/Rebuild Demo Scene")]
         public static void Build()
@@ -37,6 +36,7 @@ namespace DemoARPG.EditorTools
             QualitySettings.pixelLightCount = 8;
             QualitySettings.shadowDistance = 60f;
 
+            BuildBaseActions();
             var playerCtrl = BuildPlayerController(GeneratedDir + "/Player.controller");
             var enemyCtrl = BuildEnemyController(GeneratedDir + "/Enemy.controller");
             BuildScene(playerCtrl, enemyCtrl);
@@ -109,17 +109,146 @@ namespace DemoARPG.EditorTools
             loco.speedParameterActive = true;
             sm.defaultState = loco;
 
-            foreach (var name in PlayerActions)
+            AddState(sm, "Roll", Clip("Roll"), true);
+
+            // One chain of states per base action, entered by the action's name.
+            foreach (var guid in AssetDatabase.FindAssets("t:BaseAction", new[] { ActionDir }))
             {
-                var swing = AddState(sm, name, Clip(name), true);
-                string recPath = AnimationExtractor.OutDir + "/" + name + "_Rec.anim";
-                if (AssetDatabase.LoadAssetAtPath<AnimationClip>(recPath) != null)
-                    FollowWith(swing, AddState(sm, name + "_Rec", Clip(name + "_Rec"), true), 0.9f, 0.05f);
-                if (name == "Sword_Heavy_C")
-                    FollowWith(AddState(sm, name + "_Alt", Clip(name), true), AddState(sm, name + "_Alt_Rec", Clip(name + "_Rec"), true), 0.9f, 0.05f);
+                var action = AssetDatabase.LoadAssetAtPath<BaseAction>(AssetDatabase.GUIDToAssetPath(guid));
+                AnimatorState prev = null;
+                for (int i = 0; i < action.clips.Length; i++)
+                {
+                    var st = AddState(sm, i == 0 ? action.StateName : action.StateName + "_" + i, action.clips[i], true);
+                    if (prev != null) FollowWith(prev, st, 0.9f, 0.05f);
+                    prev = st;
+                }
             }
             EditorUtility.SetDirty(ctrl);
             return ctrl;
+        }
+
+        // ---------------------------------------------------------- actions and skills
+        // Assets are only created when missing, so values tuned in the Inspector survive a rebuild.
+
+        static T Ensure<T>(string dir, string name, System.Action<T> init) where T : ScriptableObject
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            string path = dir + "/" + name + ".asset";
+            var asset = AssetDatabase.LoadAssetAtPath<T>(path);
+            if (asset != null) return asset;
+            asset = ScriptableObject.CreateInstance<T>();
+            init(asset);
+            AssetDatabase.CreateAsset(asset, path);
+            return asset;
+        }
+
+        static BaseAction Action(string name, string display, ActionKind kind, float hit, float cancel, float end, params string[] clips)
+        {
+            return Ensure<BaseAction>(ActionDir, name, a =>
+            {
+                a.displayName = display;
+                a.kind = kind;
+                a.hitTime = hit;
+                a.cancelTime = cancel;
+                a.endTime = end;
+                a.weaponTrail = kind != ActionKind.Cast;
+                a.clips = clips.Select(Clip).ToArray();
+            });
+        }
+
+        static void BuildBaseActions()
+        {
+            Action("Slash_Right", "基础横砍（右向左）", ActionKind.Slash, 0.25f, 0.5f, 0.95f, "Sword_Regular_A", "Sword_Regular_A_Rec");
+            Action("Slash_Left", "基础横砍（左向右）", ActionKind.Slash, 0.26f, 0.55f, 1f, "Sword_Regular_B", "Sword_Regular_B_Rec");
+            Action("Slash_Heavy", "基础重横砍", ActionKind.Slash, 0.49f, 0.8f, 1.3f, "Sword_Heavy_A", "Sword_Heavy_A_Rec");
+            Action("Chop_Light", "基础劈砍", ActionKind.Chop, 0.24f, 0.5f, 0.9f, "Sword_Light_A", "Sword_Light_A_Rec");
+            Action("Chop_Heavy", "基础重劈", ActionKind.Chop, 0.63f, 1f, 1.7f, "Sword_Heavy_D");
+            Action("Thrust", "基础突刺", ActionKind.Thrust, 0.29f, 0.6f, 1.2f, "Sword_Light_D");
+            Action("Spin", "基础回旋斩", ActionKind.Spin, 0.52f, 0.85f, 1.2f, "Sword_Heavy_C", "Sword_Heavy_C_Rec");
+            Action("Cast_OneHand", "基础单手施法", ActionKind.Cast, 0.5f, 0.9f, 1.35f, "Spell_Simple_Enter", "Spell_Simple_Shoot", "Spell_Simple_Exit");
+            Action("Cast_TwoHand", "基础双手施法", ActionKind.Cast, 0.6f, 1.05f, 1.6f,
+                "Spell_Double_Enter", "Spell_Double_Shoot_Loop", "Spell_Double_Shoot_Loop", "Spell_Double_Exit");
+        }
+
+        static BaseAction A(string name) { return AssetDatabase.LoadAssetAtPath<BaseAction>(ActionDir + "/" + name + ".asset"); }
+
+        static PlayerController.SkillSlot Slot(string key, string name, string display, System.Action<SkillDefinition> init, params string[] actions)
+        {
+            var skill = Ensure<SkillDefinition>(SkillDir, name, s =>
+            {
+                s.displayName = display;
+                s.actions = actions.Select(A).ToArray();
+                init(s);
+            });
+            return new PlayerController.SkillSlot { keyLabel = key, skill = skill };
+        }
+
+        static PlayerController.SkillSlot[] BuildSkills(Material particleMat)
+        {
+            var fire = BurstEffect("FireBurst", particleMat, new Color(1f, 0.75f, 0.3f), new Color(1f, 0.25f, 0.05f), 0.6f, 5f, 60);
+            var frost = BurstEffect("FrostNova", particleMat, new Color(0.8f, 0.95f, 1f), new Color(0.3f, 0.6f, 1f), 0.4f, 9f, 110);
+            return new[]
+            {
+                Slot("左键", "BasicAttack", "普攻", s => { s.range = 2.2f; }, "Slash_Right", "Slash_Left", "Chop_Light"),
+                Slot("右键", "HeavyStrike", "重击", s =>
+                {
+                    s.damage = 45f; s.knockback = 5f; s.lunge = 1.2f; s.range = 2.5f; s.arc = 90f; s.hitStop = 0.09f; s.shake = 0.25f;
+                }, "Slash_Heavy", "Chop_Heavy"),
+                Slot("Q", "CycloneSlash", "旋风斩", s =>
+                {
+                    s.damage = 30f; s.knockback = 3.5f; s.lunge = 0f; s.range = 2.7f; s.arc = 360f; s.hitStop = 0.07f; s.shake = 0.2f; s.cooldown = 1.5f;
+                }, "Spin"),
+                Slot("E", "FireBlast", "烈焰爆破", s =>
+                {
+                    s.shape = HitShape.CircleAtAim; s.range = 9f; s.radius = 2.2f; s.damage = 35f; s.knockback = 3f; s.lunge = 0f;
+                    s.shake = 0.2f; s.cooldown = 1f; s.hitEffect = fire;
+                }, "Cast_OneHand"),
+                Slot("R", "FrostNova", "冰霜新星", s =>
+                {
+                    s.range = 4.5f; s.arc = 360f; s.damage = 25f; s.knockback = 6f; s.lunge = 0f; s.shake = 0.25f; s.cooldown = 3f; s.hitEffect = frost;
+                }, "Cast_TwoHand"),
+                Slot("F", "FlameCleave", "烈焰斩", s =>
+                {
+                    s.range = 3.2f; s.arc = 70f; s.damage = 55f; s.knockback = 5f; s.lunge = 1f; s.hitStop = 0.09f; s.shake = 0.3f; s.cooldown = 2f;
+                    s.trailColor = new Color(1f, 0.5f, 0.15f); s.hitEffect = fire;
+                }, "Chop_Heavy"),
+            };
+        }
+
+        /// <summary>A one-shot particle burst prefab used as a skill effect.</summary>
+        static GameObject BurstEffect(string name, Material mat, Color a, Color b, float size, float speed, int count)
+        {
+            System.IO.Directory.CreateDirectory(EffectDir);
+            var go = new GameObject(name);
+            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.duration = 1f;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.5f, speed);
+            main.startSize = new ParticleSystem.MinMaxCurve(size, size * 1.8f);
+            main.startColor = new ParticleSystem.MinMaxGradient(a, b);
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = 0.3f;
+            var drag = ps.limitVelocityOverLifetime;
+            drag.enabled = true;
+            drag.dampen = 0.15f;
+            drag.limit = speed * 0.4f;
+            var fade = ps.colorOverLifetime;
+            fade.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(b, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            fade.color = grad;
+            go.GetComponent<ParticleSystemRenderer>().sharedMaterial = mat;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, EffectDir + "/" + name + ".prefab");
+            Object.DestroyImmediate(go);
+            return prefab;
         }
 
         static AnimatorController BuildEnemyController(string path)
@@ -660,6 +789,7 @@ namespace DemoARPG.EditorTools
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.NoObstacleAvoidance;
             var pc = player.AddComponent<PlayerController>();
             pc.animator = anim;
+            pc.slots = BuildSkills(flameMat);
             pc.weaponTrail = Sword(Find(model, "hand_r"), steelMat, leatherMat, trailMat);
 
             // Enemies
