@@ -406,7 +406,7 @@ namespace DemoARPG.EditorTools
             Plate(PrimitiveType.Sphere, head, At(head, 0f, 0.115f, 0.02f), facing, new Vector3(0.25f, 0.3f, 0.28f), plate);
             Plate(PrimitiveType.Sphere, head, At(head, 0f, 0.075f, 0.075f), facing, new Vector3(0.19f, 0.21f, 0.2f), plate);
             Plate(PrimitiveType.Cube, head, At(head, 0f, 0.115f, 0.168f), facing, new Vector3(0.15f, 0.016f, 0.02f), slit);
-            Plate(PrimitiveType.Cube, head, At(head, 0f, 0.258f, 0f), facing, new Vector3(0.02f, 0.03f, 0.22f), trim);
+            Plate(PrimitiveType.Cube, head, At(head, 0f, 0.245f, 0.01f), facing, new Vector3(0.024f, 0.05f, 0.2f), trim);
             var neck = B("neck_01");
             Plate(PrimitiveType.Cylinder, neck, At(neck, 0f, 0.03f, 0f), facing, new Vector3(0.17f, 0.045f, 0.19f), plate);
 
