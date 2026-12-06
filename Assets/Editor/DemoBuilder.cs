@@ -187,6 +187,7 @@ namespace DemoARPG.EditorTools
         {
             var fire = BurstEffect("FireBurst", particleMat, new Color(1f, 0.75f, 0.3f), new Color(1f, 0.25f, 0.05f), 0.6f, 5f, 60);
             var frost = BurstEffect("FrostNova", particleMat, new Color(0.8f, 0.95f, 1f), new Color(0.3f, 0.6f, 1f), 0.4f, 9f, 110);
+            var flameEnchant = FlameEnchant(particleMat);
             return new[]
             {
                 Slot("左键", "BasicAttack", "普攻", s => { s.range = 2.2f; }, "Slash_Right", "Slash_Left", "Chop_Light"),
@@ -207,12 +208,84 @@ namespace DemoARPG.EditorTools
                 {
                     s.range = 4.5f; s.arc = 360f; s.damage = 25f; s.knockback = 6f; s.lunge = 0f; s.shake = 0.25f; s.cooldown = 3f; s.hitEffect = frost;
                 }, "Cast_TwoHand"),
-                Slot("F", "FlameCleave", "烈焰斩", s =>
+                Slot("F", "FlameChop", "火焰劈砍", s =>
                 {
-                    s.range = 3.2f; s.arc = 70f; s.damage = 55f; s.knockback = 5f; s.lunge = 1f; s.hitStop = 0.09f; s.shake = 0.3f; s.cooldown = 2f;
-                    s.trailColor = new Color(1f, 0.5f, 0.15f); s.hitEffect = fire;
-                }, "Chop_Heavy"),
+                    s.range = 2.6f; s.arc = 80f; s.damage = 34f; s.knockback = 3f; s.lunge = 0.6f; s.hitStop = 0.07f; s.shake = 0.18f; s.cooldown = 1f;
+                    s.trailColor = new Color(1f, 0.45f, 0.1f); s.weaponEffect = flameEnchant; s.hitEffect = fire;
+                }, "Chop_Light"),
             };
+        }
+
+        /// <summary>Fire wrapped around the blade: flames along its length, drifting embers and a warm light.</summary>
+        static GameObject FlameEnchant(Material mat)
+        {
+            System.IO.Directory.CreateDirectory(EffectDir);
+            var go = new GameObject("FlameEnchant");
+            go.AddComponent<WeaponEffect>();
+
+            ParticleSystem Along(string name, float rate, float perMetre, float life, float size, float rise, Color a, Color b)
+            {
+                var child = new GameObject(name);
+                child.transform.SetParent(go.transform, false);
+                child.transform.localPosition = new Vector3(0f, 0f, 0.62f);
+                var ps = child.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                // World space, so the flames lag behind the blade and draw the swing.
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.6f, life);
+                main.startSpeed = 0f;
+                main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startColor = new ParticleSystem.MinMaxGradient(a, b);
+                main.maxParticles = 400;
+                var emission = ps.emission;
+                emission.rateOverTime = rate;
+                emission.rateOverDistance = perMetre;
+                // The swing is over in a fraction of a second, so the blade must be alight from the first frame.
+                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)(rate * 0.25f)) });
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(0.05f, 0.02f, 0.95f);
+                var vel = ps.velocityOverLifetime;
+                vel.enabled = true;
+                vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+                vel.y = new ParticleSystem.MinMaxCurve(rise * 0.6f, rise);
+                vel.z = new ParticleSystem.MinMaxCurve(-0.25f, 0.25f);
+                var fade = ps.colorOverLifetime;
+                fade.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(1f, 0.3f, 0.1f), 1f) },
+                    new[] { new GradientAlphaKey(0.6f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0f, 1f) });
+                fade.color = grad;
+                var shrink = ps.sizeOverLifetime;
+                shrink.enabled = true;
+                shrink.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.25f));
+                child.GetComponent<ParticleSystemRenderer>().sharedMaterial = mat;
+                return ps;
+            }
+
+            Along("Flames", 220f, 140f, 0.4f, 0.34f, 1.3f, new Color(1f, 0.8f, 0.35f), new Color(1f, 0.4f, 0.08f));
+            Along("Embers", 30f, 10f, 0.9f, 0.05f, 1.8f, new Color(1f, 0.7f, 0.3f), new Color(1f, 0.35f, 0.1f));
+
+            var core = MakeMaterial("BladeGlow", Color.white, "Legacy Shaders/Particles/Additive");
+            core.SetColor("_TintColor", new Color(1f, 0.4f, 0.08f, 0.5f));
+            var hot = Prim(PrimitiveType.Cube, go.transform, "HotBlade", new Vector3(0f, 0f, 0.62f), new Vector3(0.1f, 0.04f, 1f), core, default, false);
+            hot.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var lightGo = new GameObject("Glow");
+            lightGo.transform.SetParent(go.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 0f, 0.6f);
+            var l = lightGo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(1f, 0.5f, 0.15f);
+            l.intensity = 2.5f;
+            l.range = 5f;
+            l.shadows = LightShadows.None;
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, EffectDir + "/FlameEnchant.prefab");
+            Object.DestroyImmediate(go);
+            return prefab;
         }
 
         /// <summary>A one-shot particle burst prefab used as a skill effect.</summary>
@@ -791,6 +864,7 @@ namespace DemoARPG.EditorTools
             pc.animator = anim;
             pc.slots = BuildSkills(flameMat);
             pc.weaponTrail = Sword(Find(model, "hand_r"), steelMat, leatherMat, trailMat);
+            pc.weaponSocket = pc.weaponTrail.transform.parent;
 
             // Enemies
             var enemies = new GameObject("Enemies");

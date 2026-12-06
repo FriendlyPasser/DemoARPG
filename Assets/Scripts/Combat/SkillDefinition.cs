@@ -33,6 +33,8 @@ namespace DemoARPG
         public float hitStop = 0.05f;
         public float shake = 0.12f;
         public Color trailColor = new Color(0.85f, 0.9f, 1f);
+        [Tooltip("Enchantment attached to the weapon while the skill plays.")]
+        public GameObject weaponEffect;
         [Tooltip("Spawned where the skill lands at the hit time.")]
         public GameObject hitEffect;
     }

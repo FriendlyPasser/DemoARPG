@@ -10,20 +10,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2dcef6463a23e410ba7492750a8f10ee, type: 3}
-  m_Name: FlameCleave
+  m_Name: FlameChop
   m_EditorClassIdentifier: Assembly-CSharp::DemoARPG.SkillDefinition
-  displayName: "\u70C8\u7130\u65A9"
+  displayName: "\u706B\u7130\u5288\u780D"
   actions:
-  - {fileID: 11400000, guid: 3cc7df5275d3d44ad8ea6a992943b9a1, type: 2}
+  - {fileID: 11400000, guid: 984fcce28c2be4fc584ea5034d79a3f6, type: 2}
   shape: 0
-  range: 3.2
-  arc: 70
+  range: 2.6
+  arc: 80
   radius: 2
-  damage: 55
-  knockback: 5
-  lunge: 1
-  cooldown: 2
-  hitStop: 0.09
-  shake: 0.3
-  trailColor: {r: 1, g: 0.5, b: 0.15, a: 1}
+  damage: 34
+  knockback: 3
+  lunge: 0.6
+  cooldown: 1
+  hitStop: 0.07
+  shake: 0.18
+  trailColor: {r: 1, g: 0.45, b: 0.1, a: 1}
+  weaponEffect: {fileID: 6071795735279963543, guid: d862c06c4af6c4697bc0d44f9fa797d0, type: 3}
   hitEffect: {fileID: 6075946621108985707, guid: 991bdd80f61004856a9cedb704ff1f09, type: 3}

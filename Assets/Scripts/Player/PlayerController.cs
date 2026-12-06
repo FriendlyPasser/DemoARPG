@@ -65,6 +65,8 @@ namespace DemoARPG
         [Header("References")]
         public Animator animator;
         public TrailRenderer weaponTrail;
+        [Tooltip("Skill weapon effects are attached here.")]
+        public Transform weaponSocket;
 
         public float DodgeCooldownLeft => Mathf.Max(0f, dodgeReadyAt - Time.time);
 
@@ -89,6 +91,7 @@ namespace DemoARPG
         SkillSlot activeSlot;
         float actionTime;
         BaseAction action;
+        WeaponEffect weaponEffect;
         Vector3 aimTarget;
         bool hitDone;
         Vector3 aimDir;
@@ -286,8 +289,15 @@ namespace DemoARPG
             slot.nextAction = (slot.nextAction + 1) % skill.actions.Length;
             if (weaponTrail != null)
             {
-                weaponTrail.startColor = skill.trailColor;
+                weaponTrail.startColor = new Color(skill.trailColor.r, skill.trailColor.g, skill.trailColor.b, skill.trailColor.a * 0.35f);
                 weaponTrail.endColor = new Color(skill.trailColor.r, skill.trailColor.g, skill.trailColor.b, 0f);
+            }
+            StopWeaponEffect();
+            if (skill.weaponEffect != null && weaponSocket != null)
+            {
+                var fx = Instantiate(skill.weaponEffect, weaponSocket);
+                weaponEffect = fx.GetComponent<WeaponEffect>();
+                if (weaponEffect == null) weaponEffect = fx.AddComponent<WeaponEffect>();
             }
             animator.SetFloat(ActionSpeedId, attackSpeed);
             animator.CrossFadeInFixedTime(action.StateName, 0.07f, 0, 0f);
@@ -385,6 +395,13 @@ namespace DemoARPG
         {
             activeSlot = null;
             if (weaponTrail != null) weaponTrail.emitting = false;
+            StopWeaponEffect();
+        }
+
+        void StopWeaponEffect()
+        {
+            if (weaponEffect != null) weaponEffect.Stop();
+            weaponEffect = null;
         }
 
         void ToLocomotion(float fade)
