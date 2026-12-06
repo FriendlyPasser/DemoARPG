@@ -662,13 +662,6 @@ namespace DemoARPG.EditorTools
             pc.animator = anim;
             pc.weaponTrail = Sword(Find(model, "hand_r"), steelMat, leatherMat, trailMat);
 
-            // Click marker
-            var marker = new GameObject("ClickMarker");
-            var ring = Prim(PrimitiveType.Cylinder, marker.transform, "Ring", Vector3.zero, new Vector3(0.8f, 0.005f, 0.8f),
-                MakeMaterial("ClickMarker", new Color(1f, 0.8f, 0.4f, 0.4f), "Sprites/Default"), default, false);
-            ring.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            pc.clickMarker = marker.AddComponent<ClickMarker>();
-
             // Enemies
             var enemies = new GameObject("Enemies");
             Vector3[] spawns =

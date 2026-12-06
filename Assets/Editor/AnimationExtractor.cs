@@ -37,6 +37,8 @@ namespace DemoARPG.EditorTools
                 }
                 foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>())
                 {
+                    // The importer also exposes editor-only preview copies, which do not exist in builds.
+                    if (clip.name.StartsWith("__preview__")) continue;
                     string name = clip.name.Substring(clip.name.LastIndexOf('|') + 1);
                     if (!Wanted.Contains(name)) continue;
                     var copy = Object.Instantiate(clip);
