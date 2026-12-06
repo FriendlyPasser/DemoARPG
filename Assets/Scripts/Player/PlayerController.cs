@@ -44,6 +44,8 @@ namespace DemoARPG
         public struct InputFrame
         {
             public Vector3 aimPoint;
+            /// <summary>Keyboard move direction on the ground plane, zero when no key is held.</summary>
+            public Vector3 moveDir;
             public Damageable hover;
             public bool moveHeld, moveDown, standStill, heavy, spin, dodgeDown;
         }
@@ -73,14 +75,14 @@ namespace DemoARPG
             {
                 new Swing("Sword_Regular_A", 0.25f, 0.5f, 0.95f),
                 new Swing("Sword_Regular_B", 0.26f, 0.55f, 1f),
-                new Swing("Sword_Regular_C", 0.66f, 0.95f, 1.4f),
+                new Swing("Sword_Regular_C", 0.69f, 0.95f, 1.4f),
             },
             range = 2.2f,
         };
         public Skill heavyAttack = new Skill
         {
             name = "Heavy Strike",
-            swings = new[] { new Swing("Sword_Heavy_A", 0.39f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.39f, 0.7f, 1.1f) },
+            swings = new[] { new Swing("Sword_Heavy_A", 0.49f, 0.8f, 1.3f), new Swing("Sword_Heavy_B", 0.36f, 0.7f, 1.1f) },
             damage = 45f, knockback = 5f, lunge = 1.2f, range = 2.5f, arc = 70f, hitStop = 0.09f, shake = 0.25f,
         };
         public Skill spinAttack = new Skill
@@ -123,6 +125,7 @@ namespace DemoARPG
         Damageable target;
         bool targetAttackStarted;
         bool moveHeld;
+        Vector3 keyMove;
 
         Skill bufferedSkill;
         float bufferedSkillTime = -10f;
@@ -191,7 +194,19 @@ namespace DemoARPG
             aimPoint = f.aimPoint;
             HoverTarget = f.hover;
 
-            if (f.moveHeld && f.standStill)
+            keyMove = Flat(f.moveDir);
+            if (keyMove.sqrMagnitude > 1f) keyMove.Normalize();
+            bool keyMoving = keyMove.sqrMagnitude > 0.01f;
+            if (!keyMoving) keyMove = Vector3.zero;
+
+            if (keyMoving)
+            {
+                // Keys steer, so the mouse button only attacks towards the cursor.
+                target = null;
+                hasPath = false;
+                if (f.moveHeld) Buffer(basicAttack);
+            }
+            else if (f.moveHeld && f.standStill)
             {
                 target = null;
                 Buffer(basicAttack);
@@ -222,7 +237,7 @@ namespace DemoARPG
             {
                 target = null;
             }
-            moveHeld = f.moveHeld;
+            moveHeld = f.moveHeld || keyMoving;
 
             if (f.heavy) Buffer(heavyAttack);
             if (f.spin) Buffer(spinAttack);
@@ -254,6 +269,15 @@ namespace DemoARPG
                 f.standStill = kb.shiftKey.isPressed;
                 f.spin = kb.qKey.isPressed;
                 f.dodgeDown = kb.spaceKey.wasPressedThisFrame;
+                float x = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
+                float z = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
+                if ((x != 0f || z != 0f) && cam != null)
+                {
+                    // Screen-relative: W is up the screen, D is right.
+                    Vector3 fwd = Flat(cam.transform.forward).normalized;
+                    Vector3 right = Flat(cam.transform.right).normalized;
+                    f.moveDir = (fwd * z + right * x).normalized;
+                }
             }
             return f;
         }
@@ -338,7 +362,11 @@ namespace DemoARPG
             }
 
             Vector3 desired = Vector3.zero;
-            if (hasPath)
+            if (keyMove != Vector3.zero)
+            {
+                desired = keyMove * moveSpeed;
+            }
+            else if (hasPath)
             {
                 while (cornerIndex < cornerCount - 1 && Flat(corners[cornerIndex] - transform.position).magnitude < 0.25f) cornerIndex++;
                 float remaining = RemainingDistance();
@@ -449,7 +477,7 @@ namespace DemoARPG
                     StartAttack(basicAttack, Flat(target.transform.position - transform.position));
                     return;
                 }
-                if (hasPath || (target != null && target.IsAlive)) { EndAttack(); ToLocomotion(0.12f); return; }
+                if (hasPath || keyMove != Vector3.zero || (target != null && target.IsAlive)) { EndAttack(); ToLocomotion(0.12f); return; }
             }
 
             if (t >= swing.endTime) { EndAttack(); ToLocomotion(0.22f); }
@@ -505,7 +533,8 @@ namespace DemoARPG
         {
             state = State.Dodge;
             dodgeReadyAt = Time.time + dodgeCooldown;
-            Vector3 dir = Flat(aimPoint - transform.position);
+            // Roll the way the keys are held; without keys, towards the cursor.
+            Vector3 dir = keyMove != Vector3.zero ? keyMove : Flat(aimPoint - transform.position);
             dodgeDir = dir.sqrMagnitude > 0.04f ? dir.normalized : transform.forward;
             transform.rotation = Quaternion.LookRotation(dodgeDir, Vector3.up);
             actionTime = 0f;

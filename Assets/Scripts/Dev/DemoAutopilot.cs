@@ -115,6 +115,15 @@ namespace DemoARPG
             Aim(8f, -6f); Press(); yield return Wait(0.5f);
             frame.dodgeDown = true; yield return Wait(1.2f);
             Release(); yield return Wait(0.6f);
+
+            // Keyboard: run, reverse, diagonal, roll along the keys, attack while moving.
+            Aim(0f, 0f);
+            frame.moveDir = Vector3.right; yield return Wait(0.8f);
+            frame.moveDir = Vector3.left; yield return Wait(0.8f);
+            frame.moveDir = new Vector3(1f, 0f, 1f).normalized; yield return Wait(0.5f);
+            frame.dodgeDown = true; yield return Wait(0.9f);
+            Aim(0f, 6f); Press(); yield return Wait(0.6f); Release();
+            frame.moveDir = Vector3.zero; yield return Wait(0.8f);
         }
     }
 }
