@@ -15,6 +15,8 @@ namespace DemoARPG.EditorTools
         const string TexDir = "Assets/Art/Quaternius/Textures/";
         const string EnemyFbx = CharDir + "Male_Peasant.fbx";
         const string BodyFbx = CharDir + "Superhero_Male_FullBody.fbx";
+        const string ArmorDir = "Assets/Art/PlateArmor/";
+        const string ArmorFbx = ArmorDir + "PlateArmor.fbx";
         const string GeneratedDir = "Assets/Generated";
         const string ScenePath = "Assets/Scenes/Demo.unity";
 
@@ -28,8 +30,8 @@ namespace DemoARPG.EditorTools
         {
             if (!AssetDatabase.IsValidFolder(GeneratedDir)) AssetDatabase.CreateFolder("Assets", "Generated");
             if (AssetImporter.GetAtPath("Assets/_Source/UAL1.fbx") != null) AnimationExtractor.Extract();
-            foreach (var fbx in new[] { EnemyFbx, BodyFbx }) ConfigureModel(fbx);
-            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { TexDir.TrimEnd('/') }))
+            foreach (var fbx in new[] { EnemyFbx, BodyFbx, ArmorFbx }) ConfigureModel(fbx);
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { TexDir.TrimEnd('/'), ArmorDir.TrimEnd('/') }))
                 ConfigureTexture(AssetDatabase.GUIDToAssetPath(guid));
             PlayerSettings.colorSpace = ColorSpace.Linear;
             QualitySettings.pixelLightCount = 8;
@@ -324,23 +326,34 @@ namespace DemoARPG.EditorTools
             return model;
         }
 
-        /// <summary>The base body without its head, pushed out along its normals so it reads as fitted plate.</summary>
+        /// <summary>
+        /// The base body without head and hands, pulled in slightly, as a dark layer under the armor so the
+        /// gaps between plates do not show through to the background.
+        /// </summary>
         static Mesh ArmorBodyMesh(SkinnedMeshRenderer body)
         {
             string path = GeneratedDir + "/ArmorBody.asset";
             AssetDatabase.DeleteAsset(path);
             var src = body.sharedMesh;
-            int headBone = System.Array.FindIndex(body.bones, b => b.name == "Head");
+            var hidden = new HashSet<int>();
+            for (int i = 0; i < body.bones.Length; i++)
+            {
+                string n = body.bones[i].name;
+                if (n == "Head" || n.StartsWith("hand_") || n.StartsWith("index_") || n.StartsWith("middle_") ||
+                    n.StartsWith("ring_") || n.StartsWith("pinky_") || n.StartsWith("thumb_"))
+                    hidden.Add(i);
+            }
             var weights = src.boneWeights;
             var tris = src.triangles;
             var kept = new List<int>();
             for (int i = 0; i < tris.Length; i += 3)
-                if (weights[tris[i]].boneIndex0 != headBone || weights[tris[i + 1]].boneIndex0 != headBone || weights[tris[i + 2]].boneIndex0 != headBone)
+                if (!hidden.Contains(weights[tris[i]].boneIndex0) && !hidden.Contains(weights[tris[i + 1]].boneIndex0) &&
+                    !hidden.Contains(weights[tris[i + 2]].boneIndex0))
                     kept.AddRange(new[] { tris[i], tris[i + 1], tris[i + 2] });
             var mesh = Object.Instantiate(src);
             var verts = src.vertices;
             var normals = src.normals;
-            for (int i = 0; i < verts.Length; i++) verts[i] += normals[i] * 0.012f;
+            for (int i = 0; i < verts.Length; i++) verts[i] -= normals[i] * 0.012f;
             mesh.vertices = verts;
             mesh.subMeshCount = 1;
             mesh.triangles = kept.ToArray();
@@ -349,32 +362,43 @@ namespace DemoARPG.EditorTools
             return mesh;
         }
 
-        static GameObject Plate(PrimitiveType type, Transform bone, Vector3 pos, Quaternion rot, Vector3 size, Material mat)
-        {
-            var go = GameObject.CreatePrimitive(type);
-            go.name = "Plate";
-            Object.DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetPositionAndRotation(pos, rot);
-            go.transform.localScale = size;
-            go.transform.SetParent(bone, true);
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            return go;
-        }
-
-        /// <summary>A capsule plate around the part of a limb between two joints.</summary>
-        static void LimbPlate(Transform bone, Transform child, float from, float to, float radius, Material mat)
-        {
-            Vector3 a = Vector3.Lerp(bone.position, child.position, from), b = Vector3.Lerp(bone.position, child.position, to);
-            Plate(PrimitiveType.Capsule, bone, (a + b) * 0.5f, Quaternion.FromToRotation(Vector3.up, b - a),
-                new Vector3(radius * 2f, (b - a).magnitude * 0.5f + radius, radius * 2f), mat);
-        }
-
         /// <summary>
-        /// The player: the base body as a fitted steel under-layer, with rigid plates parented to the bones on top.
-        /// Plates are placed in world space on the bind pose, so they do not depend on the bones' local axes.
+        /// Skins the plate armor to the character's own skeleton. The armor FBX carries a copy of that skeleton,
+        /// so bones are matched by name and the bind poses are recomputed against the character's bones.
         /// </summary>
-        static GameObject ArmoredCharacter(Transform parent, Material under, Material plate, Material trim, Material slit,
-            AnimatorController ctrl, out Animator anim)
+        static void AttachArmor(GameObject model, Material mat)
+        {
+            var src = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ArmorFbx), model.transform.parent, false);
+            var srcSmr = src.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = Object.Instantiate(srcSmr.sharedMesh);
+            var meshToWorld = srcSmr.bones[0].localToWorldMatrix * mesh.bindposes[0];
+            var bones = srcSmr.bones.Select(b => Find(model, b.name)).ToArray();
+            var bind = new Matrix4x4[bones.Length];
+            float drift = 0f;
+            for (int i = 0; i < bones.Length; i++)
+            {
+                drift = Mathf.Max(drift, Vector3.Distance(bones[i].position, srcSmr.bones[i].position));
+                bind[i] = bones[i].worldToLocalMatrix * meshToWorld;
+            }
+            if (drift > 0.005f) Debug.LogWarning("DemoARPG: armor skeleton is off the character skeleton by " + drift + " m");
+            mesh.bindposes = bind;
+            string path = GeneratedDir + "/PlateArmor.asset";
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(mesh, path);
+
+            var go = new GameObject("Armor");
+            go.transform.SetParent(model.transform, false);
+            var smr = go.AddComponent<SkinnedMeshRenderer>();
+            smr.sharedMesh = mesh;
+            smr.bones = bones;
+            smr.rootBone = Find(model, "pelvis");
+            smr.sharedMaterial = mat;
+            smr.updateWhenOffscreen = true;
+            Object.DestroyImmediate(src);
+        }
+
+        /// <summary>The player: the base skeleton wearing the skinned plate armor over a dark under-layer.</summary>
+        static GameObject ArmoredCharacter(Transform parent, Material under, Material armor, AnimatorController ctrl, out Animator anim)
         {
             var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(BodyFbx));
             PrefabUtility.UnpackPrefabInstance(model, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -391,62 +415,7 @@ namespace DemoARPG.EditorTools
             anim.runtimeAnimatorController = ctrl;
             anim.applyRootMotion = false;
             anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-
-            Transform B(string name) { return Find(model, name); }
-            Vector3 up = Vector3.up;
-            Vector3 fwd = B("ball_l").position - B("foot_l").position;
-            fwd.y = 0f;
-            fwd.Normalize();
-            Vector3 right = Vector3.Cross(up, fwd);
-            var facing = Quaternion.LookRotation(fwd, up);
-            Vector3 At(Transform t, float r, float u, float f) { return t.position + right * r + up * u + fwd * f; }
-
-            // Helm
-            var head = B("Head");
-            Plate(PrimitiveType.Sphere, head, At(head, 0f, 0.115f, 0.02f), facing, new Vector3(0.25f, 0.3f, 0.28f), plate);
-            Plate(PrimitiveType.Sphere, head, At(head, 0f, 0.075f, 0.075f), facing, new Vector3(0.19f, 0.21f, 0.2f), plate);
-            Plate(PrimitiveType.Cube, head, At(head, 0f, 0.115f, 0.168f), facing, new Vector3(0.15f, 0.016f, 0.02f), slit);
-            Plate(PrimitiveType.Cube, head, At(head, 0f, 0.245f, 0.01f), facing, new Vector3(0.024f, 0.05f, 0.2f), trim);
-            var neck = B("neck_01");
-            Plate(PrimitiveType.Cylinder, neck, At(neck, 0f, 0.03f, 0f), facing, new Vector3(0.17f, 0.045f, 0.19f), plate);
-
-            // Torso
-            var chest = B("spine_03");
-            Plate(PrimitiveType.Sphere, chest, At(chest, 0f, 0.07f, 0.03f), facing, new Vector3(0.41f, 0.35f, 0.31f), plate);
-            Plate(PrimitiveType.Cube, chest, At(chest, 0f, 0.07f, 0.17f), facing, new Vector3(0.02f, 0.24f, 0.03f), trim);
-            Plate(PrimitiveType.Cylinder, B("spine_02"), At(B("spine_02"), 0f, 0f, 0.01f), facing, new Vector3(0.34f, 0.07f, 0.26f), plate);
-            Plate(PrimitiveType.Cylinder, B("spine_01"), At(B("spine_01"), 0f, 0f, 0.01f), facing, new Vector3(0.32f, 0.06f, 0.245f), plate);
-            var pelvis = B("pelvis");
-            Plate(PrimitiveType.Cylinder, pelvis, At(pelvis, 0f, 0.02f, 0f), facing, new Vector3(0.37f, 0.07f, 0.28f), plate);
-            Plate(PrimitiveType.Cylinder, pelvis, At(pelvis, 0f, 0.085f, 0f), facing, new Vector3(0.355f, 0.018f, 0.27f), trim);
-
-            foreach (string side in new[] { "_l", "_r" })
-            {
-                Transform upperArm = B("upperarm" + side), lowerArm = B("lowerarm" + side), hand = B("hand" + side);
-                Transform thigh = B("thigh" + side), calf = B("calf" + side), foot = B("foot" + side), ball = B("ball" + side);
-                float s = Mathf.Sign(Vector3.Dot(upperArm.position - chest.position, right));
-                Vector3 arm = (lowerArm.position - upperArm.position).normalized;
-                var armRot = Quaternion.FromToRotation(up, arm);
-
-                // Arm: layered pauldron, rerebrace, couter, vambrace, gauntlet
-                Plate(PrimitiveType.Sphere, upperArm, At(upperArm, s * 0.01f, 0.03f, 0f), facing, new Vector3(0.21f, 0.14f, 0.22f), plate);
-                Plate(PrimitiveType.Sphere, upperArm, At(upperArm, s * 0.08f, 0.005f, 0f), facing, new Vector3(0.17f, 0.13f, 0.18f), plate);
-                Plate(PrimitiveType.Cylinder, upperArm, At(upperArm, s * 0.15f, 0f, 0f), armRot, new Vector3(0.14f, 0.008f, 0.14f), trim);
-                LimbPlate(upperArm, lowerArm, 0.3f, 0.88f, 0.058f, plate);
-                Plate(PrimitiveType.Sphere, lowerArm, lowerArm.position, facing, new Vector3(0.14f, 0.14f, 0.15f), plate);
-                LimbPlate(lowerArm, hand, 0.14f, 0.95f, 0.053f, plate);
-                Plate(PrimitiveType.Cylinder, lowerArm, Vector3.Lerp(lowerArm.position, hand.position, 0.93f), armRot, new Vector3(0.125f, 0.012f, 0.125f), trim);
-                Plate(PrimitiveType.Sphere, hand, hand.position + arm * 0.06f, armRot, new Vector3(0.065f, 0.16f, 0.12f), plate);
-
-                // Leg: tassets, cuisse, poleyn, greave, sabaton
-                Plate(PrimitiveType.Cube, thigh, At(thigh, s * 0.015f, -0.13f, 0.095f), facing, new Vector3(0.15f, 0.25f, 0.022f), plate);
-                Plate(PrimitiveType.Cube, thigh, At(thigh, s * 0.1f, -0.12f, 0f), facing, new Vector3(0.022f, 0.23f, 0.16f), plate);
-                LimbPlate(thigh, calf, 0.12f, 0.9f, 0.092f, plate);
-                Plate(PrimitiveType.Sphere, calf, At(calf, 0f, 0f, 0.03f), facing, new Vector3(0.16f, 0.17f, 0.17f), plate);
-                LimbPlate(calf, foot, 0.1f, 0.95f, 0.07f, plate);
-                Vector3 mid = (foot.position + ball.position) * 0.5f;
-                Plate(PrimitiveType.Sphere, foot, new Vector3(mid.x, 0.055f, mid.z) + fwd * 0.03f, facing, new Vector3(0.115f, 0.11f, 0.3f), plate);
-            }
+            AttachArmor(model, armor);
             return model;
         }
 
@@ -600,10 +569,9 @@ namespace DemoARPG.EditorTools
             var flameMat = MakeMaterial("Flame", Color.white, "Legacy Shaders/Particles/Additive");
             flameMat.SetColor("_TintColor", new Color(0.5f, 0.5f, 0.5f, 0.5f));
             flameMat.mainTexture = AssetDatabase.GetBuiltinExtraResource<Texture2D>("Default-Particle.psd");
-            var alloyMat = MakeMaterial("Alloy", new Color(0.6f, 0.63f, 0.68f), "Standard", null, null, 0.55f, 1f);
-            var alloyDarkMat = MakeMaterial("AlloyDark", new Color(0.42f, 0.44f, 0.48f), "Standard", null, null, 0.42f, 1f);
-            var alloyTrimMat = MakeMaterial("AlloyTrim", new Color(0.78f, 0.6f, 0.3f), "Standard", null, null, 0.7f, 1f);
-            var slitMat = MakeMaterial("VisorSlit", new Color(0.01f, 0.01f, 0.012f));
+            var armorMat = MakeMaterial("PlateArmor", Color.white, "Standard", ArmorDir + "T_PlateArmor_BaseColor.png",
+                ArmorDir + "T_PlateArmor_Normal.png", 0.38f, 0.3f);
+            var underMat = MakeMaterial("UnderArmor", new Color(0.05f, 0.05f, 0.055f), "Standard", null, null, 0.2f, 0.3f);
             var trailMat = MakeMaterial("Trail", Color.white, "Sprites/Default");
             var peasantMat = MakeMaterial("Peasant", Color.white, "Standard", TexDir + "T_Peasant_BaseColor.png", TexDir + "T_Peasant_Normal.png", 0.15f);
             var skinMat = MakeMaterial("Skin", Color.white, "Standard", TexDir + "T_Regular_Male_Dark_BaseColor.png", TexDir + "T_Regular_Male_Normal.png", 0.3f);
@@ -660,7 +628,7 @@ namespace DemoARPG.EditorTools
 
             // Player
             var player = new GameObject("Player");
-            var model = ArmoredCharacter(player.transform, alloyDarkMat, alloyMat, alloyTrimMat, slitMat, playerCtrl, out Animator anim);
+            var model = ArmoredCharacter(player.transform, underMat, armorMat, playerCtrl, out Animator anim);
             var agent = player.AddComponent<NavMeshAgent>();
             agent.enabled = false;
             agent.radius = 0.35f;

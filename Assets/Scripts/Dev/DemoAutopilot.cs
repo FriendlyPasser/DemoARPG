@@ -29,6 +29,7 @@ namespace DemoARPG
             if (IsoCamera.Instance != null)
             {
                 IsoCamera.Instance.distance = FloatArg(args, "-zoom", IsoCamera.Instance.distance);
+                IsoCamera.Instance.minDistance = Mathf.Min(IsoCamera.Instance.minDistance, IsoCamera.Instance.distance);
                 IsoCamera.Instance.pitch = FloatArg(args, "-pitch", IsoCamera.Instance.pitch);
                 IsoCamera.Instance.yaw = FloatArg(args, "-yaw", IsoCamera.Instance.yaw);
             }
